@@ -1,0 +1,59 @@
+name: Verify deployable application
+on:
+  push:
+  pull_request:
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: aq_test
+          POSTGRES_PASSWORD: synthetic-ci-only
+          POSTGRES_DB: aq_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd 'pg_isready -U aq_test -d aq_test'
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      ENVIRONMENT: test
+      JWT_SECRET: synthetic-ci-signing-key-longer-than-32
+      AGENT_API_KEY: synthetic-ci-agent-key-longer-than-32
+      OWNER_EMAIL: owner@example.com
+      OWNER_PASSWORD: synthetic-test-password
+      DATABASE_URL: postgresql+psycopg://aq_test:synthetic-ci-only@127.0.0.1:5432/aq_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r backend/requirements.lock.txt
+      - run: python -m alembic upgrade head && python -m alembic check
+        working-directory: backend
+      - run: python -m pytest -q
+        working-directory: backend
+      - run: python -m pytest -q
+        working-directory: backend
+        env:
+          AQ_TEST_DATABASE_URL: postgresql+psycopg://aq_test:synthetic-ci-only@127.0.0.1:5432/aq_test
+  frontend-and-container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci && npm test && npm run build
+        working-directory: frontend
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r backend/requirements.runtime.lock.txt
+      - run: node --test deploy/auth0-login-policy.test.cjs deploy/auth0-team-login-policy.test.cjs
+      - run: docker build -t aq-workspace:ci .
+      - run: >-
+          docker run --rm --entrypoint sh aq-workspace:ci -c
+          'sed "s/__PORT__/10000/g" /app/deploy/nginx.conf > /tmp/aq-nginx.conf && nginx -t -c /tmp/aq-nginx.conf'
+
+      - run: python scripts/verify_container.py --image aq-workspace:ci

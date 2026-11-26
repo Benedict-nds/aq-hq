@@ -1,0 +1,11 @@
+const {test}=require('node:test');const assert=require('node:assert/strict');const vm=require('node:vm');const fs=require('node:fs');
+const ctx={exports:{}};vm.runInNewContext(fs.readFileSync(__dirname+'/auth0-team-login-policy.js','utf8'),ctx);
+function event(){return {client:{client_id:'chatgpt'},secrets:{AQ_CHATGPT_CLIENT_ID:'chatgpt',AQ_WEB_CLIENT_ID:'web',AQ_AUTH0_OWNER_SUBJECT:'auth0|owner'},user:{user_id:'auth0|member',email_verified:true,app_metadata:{aq_workspace_access:true}},transaction:{protocol:'oidc-basic-profile'},request:{query:{code_challenge_method:'S256',code_challenge:'a'.repeat(43)}}};}
+async function denied(e){const reasons=[];await ctx.exports.onExecutePostLogin(e,{access:{deny:r=>reasons.push(r)}});return reasons.length>0;}
+test('admitted verified member works for shared ChatGPT and AQ web clients',async()=>{for(const id of ['chatgpt','web']){const e=event();e.client.client_id=id;assert.equal(await denied(e),false)}});
+test('verified Auth0 user without explicit provider admission is denied',async()=>{const e=event();e.user.app_metadata={};assert.equal(await denied(e),true)});
+test('user-editable metadata cannot admit a user',async()=>{const e=event();e.user.app_metadata={};e.user.user_metadata={aq_workspace_access:true};assert.equal(await denied(e),true)});
+test('unverified member denied even on refresh',async()=>{const e=event();e.user.email_verified=false;e.transaction.protocol='oauth2-refresh-token';assert.equal(await denied(e),true)});
+test('refresh retains admission checks',async()=>{const e=event();e.transaction.protocol='oauth2-refresh-token';e.request.query={};assert.equal(await denied(e),false);e.user.app_metadata={};assert.equal(await denied(e),true)});
+test('owner exception is exact and still requires verification',async()=>{const e=event();e.user.app_metadata={};e.user.user_id='auth0|owner';assert.equal(await denied(e),false);e.user.email_verified=false;assert.equal(await denied(e),true)});
+test('S256 mandatory for both clients',async()=>{for(const query of [{},{code_challenge_method:'plain',code_challenge:'a'.repeat(43)},{code_challenge_method:'S256',code_challenge:'short'}]){const e=event();e.request.query=query;assert.equal(await denied(e),true)}});
