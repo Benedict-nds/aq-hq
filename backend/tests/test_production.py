@@ -24,7 +24,6 @@ def production(**overrides):
         database_url="postgresql+psycopg://aq:unused@localhost/aq",
         jwt_secret=token_urlsafe(48),
         agent_api_key=token_urlsafe(48),
-        owner_password=token_hex(20),
         owner_email="owner@aq.company",
         cors_origins="https://aq.company",
         allowed_hosts="aq.company,127.0.0.1",
@@ -44,11 +43,12 @@ def test_production_configuration_fails_closed(monkeypatch):
         dict(cors_origins="https://aq.company/path"),
         dict(jwt_secret="x" * 64),
         dict(owner_email="owner@aetherqore.local"),
-        dict(owner_password="demo-password-123456"),
     ):
         with pytest.raises(ValidationError):
             production(**overrides)
     config = production()
+    assert "owner_password" not in config.model_dump()
+    assert "bootstrap_owner_password" not in config.model_dump()
     monkeypatch.setattr("app.mcp.http.settings", lambda: config)
     with pytest.raises(ValueError, match="requires OAuth"):
         create_app(

@@ -1,151 +1,148 @@
-# Production deployment and operations
+# Render Free + Neon: owner-operated deployment
 
-## Decision prepared for review — not deployed
+Prepared locally only. Do not apply the Blueprint, connect to Neon, import data, deploy or push until the owner supplies private configuration and explicitly chooses **fresh installation** or **import existing AQ data**. This runbook does not authorize those actions. The existing local AQ data and verified tunnel remain unchanged.
 
-Use one paid, always-running Render Docker web service plus managed PostgreSQL in Frankfurt. nginx serves the existing Vite build and proxies `/api` to private REST and `/mcp` to private OAuth-only MCP. Both Python listeners bind only `127.0.0.1`. No embedded model or OpenAI model API calls are introduced. All data lives in managed PostgreSQL; no application disk is required.
+## Architecture and Free limits
 
-Direct HTTPS Streamable HTTP is the proposed production connection. It removes a local Mac, tunnel runtime key and polling client from the availability chain. Auth0 admits explicitly authorized verified identities; AQ resolves issuer + subject to active workspace memberships and applies each user’s current project permissions with proposal-only agent writes. Keep the existing local OAuth tunnel and registration until the hosted replacement passes acceptance. A hosted tunnel is appropriate if inbound public HTTPS is prohibited, but adds an always-running tunnel client/runtime credential and private-network operations. Neither option bypasses Auth0 or owner approvals. [OpenAI authentication](https://developers.openai.com/plugins/build/auth) · [Tunnel routing](https://github.com/openai/tunnel-client/blob/master/docs/connectors.md).
+`Dockerfile` builds React/Vite, installs locked Python runtime dependencies and runs as a non-root user. nginx serves the frontend and proxies `/api` to REST at `127.0.0.1:8000` and `/mcp` plus discovery to OAuth MCP at `127.0.0.1:8765`. `deploy/start.py` substitutes Render's `PORT` (default 10000) into nginx's all-interface IPv4 listener, supervises all children and drains on SIGTERM. Keep Render's Docker Command blank to use the image CMD. No startup migrations, table creation or owner creation occur.
 
-Budget estimate: $7/month web compute plus approximately $6/month minimum PostgreSQL compute, with storage, bandwidth, tax, domain and any Auth0 plan charges additional. Render currently lists expandable database storage at $0.30/GB; confirm the live checkout total and instance availability before purchase. The Blueprint uses the still-supported legacy plan IDs `starter` and `basic-256mb`. The small web instance is a starting point, not a load-tested capacity promise; concurrent Argon2 verification is bounded and each Python listener caps concurrency at 32, but Argon2 login and two Python services may require an upgrade after observing memory. Do not use sleeping/free services for MCP. [Render pricing](https://render.com/pricing) · [plan IDs](https://render.com/docs/compute-plans).
+Use one **Free Docker web service**, health-check path **`/readyz`**. It checks database connectivity and schema revision `0007`; `/healthz` is liveness only. `render.yaml` has no Render database and no pre-deploy command. Supply Neon `DATABASE_URL` privately; never apply the old paid database Blueprint. Auto-deploy is off. Choose a Render region near the selected Neon region.
 
-## Files and commands
+Render Free sleeps after 15 idle minutes, can restart at any time and has no persistent disk, dashboard/SSH shell, one-off jobs or paid pre-deploy feature. Cold starts can delay or time out MCP calls. Store all records in Neon, never local SQLite. Free allowances are not an uptime guarantee; monitor the provider's quotas, do not authorize paid upgrades automatically. SMTP ports 25/465/587 are blocked on Free: use the existing **Brevo HTTPS API**, not SMTP. Brevo sender/account activation and actual delivery must be confirmed separately.
 
-- `Dockerfile`: Node 22 frontend build; Python 3.13 backend with exact runtime dependency versions; test/lint tools excluded; non-root runtime.
-- `render.yaml`: paid web/database Blueprint; explicit migration pre-deploy; automatic deploy disabled.
-- `deploy/start.py`: validates production OAuth/config, starts private REST and MCP plus nginx, terminates all if a child exits, and drains on SIGTERM. No startup DDL/bootstrap.
-- `deploy/nginx.conf`: HTTPS-facing routing, SPA fallback, body/time/rate limits, security headers, non-buffered MCP and payload-free JSON access logs.
-- `deploy/production.env.example`: environment checklist, placeholders only.
+## Private configuration
 
-Local container verification once Docker Desktop is running (does not push or deploy):
+Keep filled files outside the repository with mode 600, for example `/private/tmp/aq-runtime.env`, `/private/tmp/aq-migration.env`, `/private/tmp/aq-bootstrap.env`, and `/private/tmp/aq-import.env`. These are **example private paths**, not files created by this task. Never put secrets in shell history, command-line values, Git, Docker build arguments, frontend variables, logs or the image. `.gitignore` and `.dockerignore` exclude filled env files, databases, backups and keys. Examples contain placeholders only. Use your password manager and host secret UI.
+
+Runtime environment names are listed in `deploy/production.env.example` and `render.yaml`:
+
+| Names | Values/purpose |
+|---|---|
+| `ENVIRONMENT` | `production` |
+| `DATABASE_URL` | Privately supplied Neon URL, SQLAlchemy `postgresql+psycopg://` scheme. Preserve `sslmode=require&channel_binding=require` from Neon; do not disable TLS. |
+| `JWT_SECRET`, `AGENT_API_KEY` | Independent CSPRNG-generated URL-safe secrets, at least 48 characters each. Never reuse local secrets. |
+| `OWNER_EMAIL` | Existing/fresh owner identifier used by legacy local-agent routing; it is not a login password or an OAuth link. |
+| `WORKSPACE_NAME` | Workspace display name. Imported database workspace data is preserved. |
+| `PUBLIC_APP_URL`, `CORS_ORIGINS` | Exact public HTTPS origin, e.g. `https://YOUR_HOST.onrender.com`; no path or trailing slash. |
+| `ALLOWED_HOSTS` | `YOUR_HOST.onrender.com,127.0.0.1,localhost`; no wildcard. |
+| `API_URL` | `http://127.0.0.1:8000` only. |
+| `DB_POOL_SIZE` | Suggested starting value `2` per Python process; observe Neon connection/memory usage. |
+| `MCP_AUTH_MODE` | `oauth` |
+| `MCP_RESOURCE_URL` | Exact hosted resource `https://YOUR_HOST.onrender.com/mcp` |
+| `MCP_OAUTH_TUNNEL_ID` | Empty for direct hosted HTTPS. |
+| `MCP_OAUTH_ISSUER`, `MCP_OAUTH_JWKS_URL`, `MCP_OAUTH_CLIENT_ID` | Exact reviewed issuer, its JWKS URL and hosted ChatGPT client ID. |
+| `MAIL_PROVIDER`, `BREVO_API_KEY`, `MAIL_FROM` | `brevo`, private restricted API key, provider-approved sender. |
+| `MAIL_SENDER_NAME`, `BREVO_DAILY_LIMIT`, `PASSWORD_LINK_MINUTES` | Defaults `AetherQore Workspace`, `250`, `30`. |
+| `PORT` | Render supplies it; no manual override needed. Local fallback is `10000`. |
+
+`OWNER_PASSWORD` is retired and ignored. **Do not set `BOOTSTRAP_OWNER_EMAIL` or `BOOTSTRAP_OWNER_PASSWORD` in Render runtime settings.** They are temporary inputs to an explicit local bootstrap command only; the password is hashed before storage. Runtime starts without them. Auth0 web-login variables are retired. Per-user MCP issuer/subject links are database records, not `MCP_OAUTH_SUBJECT`/`MCP_OAUTH_OWNER_ID` runtime settings and never inferred from email.
+
+Use a pooled Neon URL for normal runtime if appropriate, and a **direct** URL (without `-pooler`) for migrations/import/backup. Put the same runtime configuration in the private migration env file but change its `DATABASE_URL` to the direct endpoint. Never print either URL. The container uses current psycopg/libpq and CA certificates.
+
+## Build and local checks (no hosting deployment)
+
+From the repository root, with Docker Desktop running:
 
 ```sh
-docker build --platform linux/amd64 -t aq-workspace:local-review .
-.venv/bin/python scripts/verify_container.py --image aq-workspace:local-review
-# Supply a private production environment file locally, excluded from source control.
-docker run --rm --env-file /PRIVATE/PATH/production.env -p 127.0.0.1:10000:10000 aq-workspace:review
+docker build --platform linux/amd64 -t aq-workspace:render-free .
+.venv/bin/python scripts/verify_container.py --image aq-workspace:render-free
 ```
 
-The production image needs a migrated PostgreSQL database with the mapped owner already copied/bootstrapped. Never point rehearsal tests at a real database. Host TLS is terminated by Render; do not expose the container directly to the internet. Build from a clean source checkout; never include `.env`, database, private key or dependencies in the Docker context. Base images track supported patch releases; retain the deployed image digest for rollback and rebuild after security updates.
+The smoke check uses only its own disposable local PostgreSQL 17 and app containers. It checks migrations, a fresh owner, runtime without bootstrap credentials, frontend/API/metadata, agent approval boundaries, persistence and safe logs, then removes its own test resources. Never substitute a Neon or real AQ URL into test fixtures.
 
-## Deployment account actions, in order
+## Choose one database path before first hosting deployment
 
-These are instructions for the owner to perform later. Preparing these files does not authorize pushing, applying the Blueprint, provisioning services, deploying or making purchases.
+The following commands are instructions for later, **not executed against Neon during preparation**. Use the exact tested image `aq-workspace:render-free`. Do not perform migrations during Docker build. Before each upgrade, back up the target, stop application writers and ensure only one migration/import process runs. Alembic runs upgrade migrations in PostgreSQL transactions; no automatic downgrade, wipe, bootstrap fallback or schema recreation exists.
 
-1. Approve the hosting target, region and actual quoted recurring cost. No hosting resource has been purchased or provisioned.
-2. Put this source in a private Git repository you control (the current folder has no `.git`). Inspect the staging list for secrets/database/backups before pushing. Authorize Render access to only that repository. Do not upload the current private `.env`.
-3. Create the managed database first in the chosen region. Keep external database access disabled by default. For the one-time import, use a narrowly scoped temporary IP allowlist and remove it immediately afterward, or use a private-network administrative job.
-4. Freeze writes during cutover, back up the current SQLite database, and rehearse the copy against a separate database. Run target migrations and the verified copy procedure below. Keep the source unchanged and available for rollback. Do not run bootstrap before copying existing users; it would make the target nonempty. The owner UUID/password hash are preserved.
-5. Set up a separate production Auth0 API whose identifier is **exactly** `https://HOST/mcp` (no trailing slash). Reuse the verified tenant/user, register a dedicated production ChatGPT Regular Web Application, grant `aq:agent`, use RS256, authorization-code with S256 and `client_secret_post`. Do not change the existing tunnel API's identifier. Prepare the shared Action in `deploy/auth0-team-login-policy.js`, native AQ email verification/recovery and per-user MCP admission/membership as described in [the shared Auth0 runbook](auth0-mcp.md). Do not apply provider changes silently or delete the existing development registration/tunnel.
-6. If refresh access is desired, enable the Refresh Token grant and API offline access, request `offline_access`, configure expiration/rotation according to Auth0 policy, and verify a real refresh. AQ never receives/stores the ChatGPT client secret or refresh token. AQ human sign-in uses local passwords and verified email links; no AQ Web Auth0 client is required. The shared Action checks explicit admission and verified identity before its refresh-flow exception; a refresh token must not admit a different identity. If refresh isn't configured, reauthorize when the short-lived Auth0 token expires. The staged Action fields match [Auth0's current event reference](https://auth0.com/docs/actions/reference/post-login/post-login-event-object): `event.request.query`, `event.transaction.protocol`, `event.user.email_verified`. Its behavior is locally tested; this does not prove hosted deployment or refresh success.
-7. Configure the Blueprint secrets in Render's secure environment UI. Use two different CSPRNG-generated URL-safe values of at least 48 characters (recommended `secrets.token_urlsafe(48)` generated into your password manager locally) for JWT and agent keys. Do not reuse local secrets. Set the real owner email and a strong bootstrap password (bootstrap is manual and never resets an existing user's hash). `MCP_OAUTH_OWNER_ID` is the copied AQ user UUID. Set the actual public host in `ALLOWED_HOSTS` along with `127.0.0.1,localhost`; use only the HTTPS origin in `CORS_ORIGINS`. `API_URL` remains private loopback. Leave `MCP_OAUTH_TUNNEL_ID` empty for direct HTTPS.
-8. Review/apply the Blueprint only after costs and access are approved. `preDeployCommand` runs `python -m alembic upgrade head`; start command is the image CMD. The first incomplete web deployment may fail closed until import and owner mapping are finished. Never weaken validation to get it green.
-9. In ChatGPT create the intended hosted OAuth registration using the public URL, capture its **actual callback**, and add only that exact callback to the production Auth0 application's Allowed Callback URLs. The existing development callback was `https://chatgpt.com/connector_platform_oauth_redirect`; confirm what the new setup shows. Enter the production client secret directly in ChatGPT's secure form. Do not paste it into chat or AQ.
-10. Verify health, hosted persistence across a restart/redeploy, owner login/logout, mobile/desktop UI, metadata, unauthorized rejection, tools and the full acceptance flow below before switching daily use or retiring the local connection.
-
-## Database migration and cutover
-
-Run commands from `backend` unless noted. Stop writes during backup/import/cutover; record the cutover time. Backups contain private records and password hashes: store encrypted, access-restricted, and never in Git or chat.
+Migrate and check the chosen target from your trusted local machine, without Render shell/pre-deploy access:
 
 ```sh
+docker run --rm --env-file /private/tmp/aq-migration.env \
+  --entrypoint python aq-workspace:render-free -m alembic upgrade head
+
+docker run --rm --env-file /private/tmp/aq-migration.env \
+  --entrypoint python aq-workspace:render-free -m alembic check
+
+docker run --rm --env-file /private/tmp/aq-migration.env \
+  --entrypoint python aq-workspace:render-free -m alembic current
+```
+
+`current` must show `0007 (head)`. Stop if any command fails. Do not start the hosted service until the selected fresh/import procedure succeeds. Migrations do not create an owner or prove user access.
+
+### A. Fresh, empty installation only
+
+After migrations, fill `/private/tmp/aq-bootstrap.env` using `deploy/bootstrap.env.example`. Set `BOOTSTRAP_OWNER_EMAIL` equal to `OWNER_EMAIL` and choose a unique 16–128 character password privately. Do not reuse an example, shared password, MCP credential or signing key.
+
+```sh
+docker run --rm --env-file /private/tmp/aq-migration.env \
+  --env-file /private/tmp/aq-bootstrap.env \
+  --entrypoint python aq-workspace:render-free -m app.bootstrap
+```
+
+This command takes the shared workspace transaction lock and refuses **any existing persistent data**, including users/memberships/identities/records/audit entries; only the migration workspace seed is allowed. It creates one verified native owner, stores an Argon2 password hash, and prints only the resulting user UUID. Repeating it fails closed without changing credentials. Remove the temporary bootstrap file securely after success; do not upload it to Render. The owner account remains usable through its database hash after the environment password is removed. Use normal password recovery/rotation afterward, never bootstrap.
+
+For local development outside Docker, `python -m app.bootstrap` can prompt for the password/confirmation in a local TTY; a noninteractive command requires the temporary variable. No password is printed or logged.
+
+Link MCP separately only after the owner verifies the intended authenticated Auth0 issuer and subject. Use the existing owner-only `POST /api/members/identity-link` with the resulting AQ user UUID. A matching email alone is insufficient. Keep provider admission explicit and require `email_verified` plus S256.
+
+### B. Import the existing AQ installation
+
+**Never run bootstrap before or after importing accounts.** Preserve the existing owner UUID/password hash and every membership/role/project grant/explicit OAuth link. Use the same owner identifier in runtime settings. Do not merge independent installations or turn a capacity record into an account.
+
+1. Freeze writes and create a private consistent backup from the current SQLite installation:
+
+```sh
+cd backend
 ../.venv/bin/python ../scripts/backup_sqlite.py
+cd ..
 ```
 
-This creates a new mode-600 file under ignored `.venv/aq-backups`, uses SQLite's consistent backup API and checks integrity. Record the resulting path privately. For a local schema upgrade, run `python -m alembic upgrade head` only after backup. Migration `0002` preserves domain/audit rows and adds constraints, revocable sessions and throttle buckets. Existing pre-migration bearer sessions intentionally require sign-in again.
-
-To import into a **new empty** PostgreSQL target, enter its URL securely in a local shell without command-line arguments or history literals (bash example):
-
-```bash
-read -rsp 'Target database URL (hidden): ' TARGET_DATABASE_URL
-printf '\n'
-export TARGET_DATABASE_URL
-# Source must be the frozen backup, never a changing live SQLite file.
-export SOURCE_SQLITE_PATH='/PRIVATE/PATH/FROZEN_BACKUP.db'
-DATABASE_URL="$TARGET_DATABASE_URL" ../.venv/bin/python -m alembic upgrade head
-../.venv/bin/python ../scripts/migrate_sqlite.py
-DATABASE_URL="$TARGET_DATABASE_URL" ../.venv/bin/python -m alembic check
-unset TARGET_DATABASE_URL SOURCE_SQLITE_PATH
-```
-
-The copy requires source and target schema revision `0006`, refuses nonempty persistent-data tables, and copies workspace, users, memberships, project grants, OAuth identity mappings, capacity links, comments, proposals, audit, invitations and mention notifications in one PostgreSQL transaction. It compares canonical row hashes before committing, preserving IDs, timestamps, data and versions. Sessions, throttle counters and integration evidence are intentionally not migrated. Any failure rolls back the copy. There is no overwrite/reset flag. Do not bootstrap an owner into the target before importing. For a genuinely empty installation only, run `python -m app.bootstrap` after migrations with the configured owner credentials; obtain the new UUID for the mapping.
-
-Verify row counts, all project versions, pending proposals, costing currencies and audit examples in the hosted application before reopening writes. Keep the source and backup; do not silently merge writes made on both installations.
-
-## Backup, restore and rollback
-
-Paid Render Postgres currently provides point-in-time recovery: 3 days on Hobby, 7 days on Pro or higher. Recovery creates a separate database; validate it before changing service connection settings. Provider logical backups have separate retention. [Official recovery procedure](https://render.com/docs/postgresql-backups).
-
-Also schedule encrypted off-provider backups daily, retain daily/weekly copies according to business policy, and rehearse restores monthly. Use matching PostgreSQL client tools. Supply `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` and `PGSSLMODE=verify-full` plus the provider CA through the local secret manager/environment; never put a credential-bearing URL in command arguments:
+2. Keep the original database/backup untouched. If the frozen snapshot is older than `0007`, upgrade a separate copy to head and check foreign keys before import. Do not downgrade or wipe data. Migrate the empty direct Neon target using the commands above; do not create users there.
+3. In `/private/tmp/aq-import.env`, privately set `TARGET_DATABASE_URL` to the same direct Neon target and `SOURCE_SQLITE_PATH=/migration/source.db`, using `deploy/import.env.example`. Set `AQ_SQLITE_SNAPSHOT` below to the absolute path of the frozen, migrated copy; the path itself must contain no credentials.
 
 ```sh
-umask 077
-pg_dump --format=custom --file /PRIVATE/PATH/aq-backup.dump
-pg_restore --list /PRIVATE/PATH/aq-backup.dump
-# Restore only to a separately created, EMPTY recovery database selected in PG* env.
-pg_restore --exit-on-error --single-transaction --no-owner --no-privileges /PRIVATE/PATH/aq-backup.dump
+export AQ_SQLITE_SNAPSHOT='/PRIVATE/PATH/FROZEN_SNAPSHOT_AT_0007.db'
+docker run --rm --env-file /private/tmp/aq-migration.env \
+  --env-file /private/tmp/aq-import.env \
+  --mount "type=bind,source=$AQ_SQLITE_SNAPSHOT,target=/migration/source.db,readonly" \
+  --entrypoint python aq-workspace:render-free /app/scripts/migrate_sqlite.py
+unset AQ_SQLITE_SNAPSHOT
+
+docker run --rm --env-file /private/tmp/aq-migration.env \
+  --entrypoint python aq-workspace:render-free -m alembic check
 ```
 
-A backup listing is not a restore test. In recovery: keep normal writes stopped, restore to a new database, run readiness/migrations and row comparisons, log in, verify an owner-approved disposable proposal, then switch the private connection string and redeploy. Never restore over the only current database.
+The import requires source and target at `0007`, refuses nonempty persistent target tables, and performs one PostgreSQL transaction with canonical row-hash verification before commit. It preserves workspace, users/password hashes/verification flags, memberships, project grants, explicit issuer+subject OAuth links, capacity links, comments/replies, proposals, audit history, invitations, mentions, invitation idempotency receipts, delivery metadata and conservative daily budgets. It does not copy human sessions, throttles, reset/verification capabilities or operational connection evidence: users sign in again and request fresh verification/reset links. Reissue pending email links using the hosted application origin. UUIDs and record versions are preserved. Copy errors are sanitized and roll back; there is no overwrite flag.
 
-For application rollback, redeploy the last reviewed immutable image. This migration is additive; retain the current schema when rolling back to compatible code. Avoid schema downgrades in production. To roll back the initial SQLite-to-PG cutover before new hosted writes, repoint users to the retained local installation. After hosted writes occur, freeze both sides and reconcile/export them before any source switch; the old SQLite snapshot cannot contain those new records. Record the accepted data-loss window and recovery time with the owner. Backups do not imply high availability: the starter database is a single-instance deployment.
+Verify copied counts, memberships, both explicit owner identities where present, project versions, pending proposals, cost currencies and representative audit entries before reopening writes. Do not treat the local ChatGPT verification timestamp as hosted verification. If the source is PostgreSQL rather than SQLite, use a separately rehearsed logical backup/restore plan; do not use the SQLite copier.
 
-## Security and monitoring
+## Hosted MCP and Auth0/ChatGPT review
 
-- Owner sessions use signed, expiring JWTs plus a server-side session row; logout deletes the row. Only the configured owner's email/account is accepted. Argon2 remains the password hash. No auth cookie is used; browsers explicitly send an Authorization header from sessionStorage, so cookie-based CSRF does not apply. XSS remains a bearer-token risk: HTTPS, CSP, no inline scripts, no unsafe HTML injection and short sessions reduce it. For password rotation, run `python -m app.owner_password` from `backend` in an interactive local/host terminal. It verifies the current password, prompts securely twice, revokes every owner session, and audits the event without passwords/hashes. Use it before cutover if the existing password is weak; changing the bootstrap environment alone does not change the stored hash. No MFA/account-recovery UI is implemented.
-- Auth0 access tokens are checked for RS256 signature/JWKS, issuer, audience, expiry, scope, subject and expected client. Each mapped Auth0 user gets only their current project/role permissions, with proposal-only writes. Human AQ sessions are a separate credential. Removing the AQ mapping rejects future MCP calls even with a still-valid Auth0 token. Auth0 revocation is not an immediate resource-server JWT revocation list: use short token TTLs and disable the mapping during an incident.
-- Login IP/account counters are persisted and atomic across workers. Public nginx also rate-limits API/MCP traffic and caps bodies at 1 MiB; do not expose private listeners. Proxy headers are trusted by Uvicorn only from loopback nginx. nginx overwrites client-supplied forwarding headers. On Render the edge limiter can aggregate requests behind the load balancer IP; do not weaken trust to arbitrary X-Forwarded-For just to obtain per-user IPs. Monitor 429s before tuning.
-- JSON request logs contain generated request IDs, route templates, method, status and duration only. No bodies, query strings, tokens, cookies or Authorization headers are logged. Error responses omit exception details. Do not enable raw tunnel logging or framework debug. Audit history remains private application data, separate from access logs. Configure platform retention/access controls, alert on 5xx, 401/403 spikes, 429s, readiness failure, memory and pool/lock timeouts. Review database growth/backups regularly.
-- `/api/health` and `/healthz` are liveness only. `/api/ready` and `/readyz` check DB connectivity and exact schema revision without disclosing DSNs, accounts or counts. The supervisor terminates the container if REST, MCP or nginx exits. Monitor authenticated smoke checks separately; health alone does not test user authorization or ChatGPT.
-- PostgreSQL writes take a workspace-wide advisory transaction lock, preventing cross-record dependency write skew. Version checks remain mandatory. Approval records, domain writes and audit entries commit atomically; identical request/decision retries return existing results. JSON references remain service-enforced; unsupported direct SQL bypasses these guards. Single-workspace serialization trades throughput for integrity; revisit before multi-workspace scale.
-- Use Python 3.13 and Node 22.12+ LTS (24 is also supported). Install backend development/check environment from `requirements.lock.txt`; the image uses `requirements.runtime.lock.txt` with matching shared versions and no test/lint tools. Install frontend with `npm ci`; review lockfile updates and run all checks. The local container checker exercises the built image with disposable PostgreSQL 17, nginx, migrations, synthetic owner/agent boundaries, proposal approval/retry, logout and restart persistence. Hosted DNS, TLS, backups and real Auth0/ChatGPT acceptance still need deployment validation.
+The hosted public resource and token audience are both **`https://YOUR_HOST.onrender.com/mcp`** (no trailing slash). nginx forwards privately; do not advertise loopback as the hosted audience. Keep the local tunnel API, registration, runtime key and verified identity mappings intact during cutover.
 
-## Diagnose the unresolved ChatGPT connection
+Before applying external configuration, review these changes:
 
-**UNVERIFIED**: the current development registration uses OAuth but Connect stalled before Auth0 opened. Earlier evidence showed healthy polling, no new dispatched MCP request during the stall, a matching `client_secret_post` setting and a saved exact callback. That narrows the observation; it does not prove a ChatGPT defect or prove the application's metadata is correct. Preserve provider logs/request IDs and timestamps for support; never export raw HARs, authorization codes, access tokens or client secrets into chat.
+1. Register/select a dedicated hosted Auth0 API with the exact HTTPS identifier, RS256 and only `aq:agent`. Do not change the existing tunnel API identifier.
+2. Register/select the intended hosted ChatGPT OAuth client. Use authorization-code flow, **S256 PKCE**, and the token-endpoint method matching ChatGPT (the verified local setup uses `client_secret_post`). Authorize only `aq:agent` under **User-Delegated Access** for this client/API pair; leave Client/M2M and Anonymous access unauthorized. Do not select all/future scopes.
+3. Review the actually deployed login Action and its exact client IDs/verified-user admission. Preserve explicit provider admission and PKCE. `deploy/auth0-team-login-policy.js` is a staged legacy artifact referencing an obsolete AQ Web client; do not deploy it unchanged or create an AQ web OAuth login. Native AQ sign-in remains email/password. Provider changes need separate review.
+4. In the intended ChatGPT workspace create/select the hosted connection using its public resource. Capture the **exact callback from that actual registration** and allow only that callback in Auth0. Do not assume the local development callback applies. Enter the client secret only in ChatGPT's secure OAuth form, never AQ runtime, frontend, logs or Git.
+5. Use preserved explicit issuer+subject links after import. A different issuer/subject requires explicit owner-reviewed linking, never email matching. Existing membership/grants/agent-enable flags remain authoritative. Only humans with owner role approve/reject proposals in AQ.
+6. Run the real hosted read → pending version-bound proposal → owner approval → exact saved value/version read-back, then restart and read again to prove Neon persistence. Discovery, health, synthetic tokens and the successful local tunnel test are not hosted acceptance.
 
-Run `python scripts/check_mcp.py https://HOST/mcp` from the repository root. It reports status-only challenge/resource/issuer/S256 checks. Optional `--authenticated` securely prompts locally for an Auth0 access token and checks initialization/tool discovery. These are local diagnostics, not ChatGPT verification.
+The local Google-identity workflow was verified on 26 November 2026; see [its receipt](oauth-connection-diagnosis.md). It is not proof of this new resource/client deployment.
 
-| Stage | Evidence and safe next check |
-| --- | --- |
-| Resource discovery | 401 with WWW-Authenticate and metadata URL; metadata `resource` must equal public `/mcp`, issuer exact, scope `aq:agent`. |
-| Authorization launch | ChatGPT should open the expected Auth0 tenant with correct client ID, resource/audience, exact redirect and S256. If no Auth0 page/event exists, inspect ChatGPT's visible error and browser popup behavior; avoid speculative auth downgrades. |
-| Callback | Compare the actual ChatGPT callback with Auth0 Allowed Callback URLs; investigate Auth0 tenant logs for mismatch/access-denied. AQ does not handle this callback. |
-| Token exchange | Check Auth0 success/failure event status and client authentication method. The code/secret/PKCE verifier belong to ChatGPT and Auth0, not AQ logs. |
-| MCP initialize/tools | Correlate AQ's generated request IDs, 401/403/200 status and tunnel dispatch counters where applicable; map only the intended subject/client. |
-| Acceptance | Confirm live data and owner approval, not only an installed plugin or list of tools. |
+## Render settings and rollback
 
-Do not automatically create another registration or delete the current one to retry. Production uses a different resource/client only after review, without altering the existing tunnel setup.
+When separately authorized: select Docker, **Free**, existing repository/Dockerfile, image CMD (no command override), `/readyz`, and privately supplied runtime variables. Do not add a paid database, persistent disk, shell, pre-deploy command, or bootstrap secrets. No domain purchase is required for `onrender.com` hosting; email sender requirements are separate. Keep auto-deploy off until the owner chooses otherwise.
 
-## Acceptance and evidence record
+Before upgrades retain an encrypted logical backup and the last working image digest. Check Neon plan-specific restore/retention limits in the account; do not assume paid Render PITR exists. Schema rollback is not automatic: an older image must remain schema-compatible, or restore a tested backup to a separate target after owner review. Never drop production tables to get a deployment green. Restore drills must use disposable targets.
 
-1. Read **AQ MCP verification project** in ChatGPT and compare ID/version with AQ.
-2. Submit one small update proposal with the current version and a unique idempotency key. Confirm it stays pending and the project stays unchanged.
-3. Pause: the owner personally reviews and approves inside AQ. The agent must never approve/reject its own proposal.
-4. Read via ChatGPT again; compare saved value, incremented version, proposal result and audit entries.
-5. Restart/redeploy the hosted service and read again to prove managed persistence.
+## Official references
 
-Record each checkpoint as local, deployed, or end-to-end verified with date and non-secret IDs. Do not mark connected before all required live steps pass.
-
-## Workspace Settings evidence
-
-`GET /api/workspace/settings` is available to active human members and returns only their own account, role, permissions, personal connection evidence and the public shared MCP setup endpoint. It never returns client secrets, signing keys, backend credentials or another member's evidence. Owner-only member/invitation management is separate. Settings includes real endpoint-copy, open-ChatGPT-setup and personal access enable/disable controls; there is no fabricated connect API.
-
-- **Configured:** shared OAuth configuration and this member's explicit identity mapping are ready. This is not proof of provider authorization or current connectivity.
-- **Activity observed:** an OAuth-authenticated MCP request for this mapped member reached AQ. Discovery, health, stdio and static-token requests do not count.
-- **Verified:** that authorized integration read a permitted project/task version, submitted one matching update proposal afterward, an owner approved in AQ, and MCP read back exactly the saved data and incremented version. This is historical workflow evidence, not continuous availability or proof of the actual ChatGPT browser workflow.
-- **Disabled:** personal agent access or the mapped identity is disabled. Historical timestamps remain distinguishable from current authorization. Existing bearer tokens fail on their next request; human access is independent. AQ cannot delete a saved ChatGPT connection or revoke a token held by Auth0/ChatGPT.
-
-Revision `0005` creates the shared workspace/account model and backfills the original owner and previously explicit OAuth mapping. It preserves existing records/comments/proposals/audit IDs and values. Revision `0003` integration evidence is retained historically but not assigned to arbitrary new members; personal evidence uses user/identity/configuration-bound hashes. Migration/import does not invent verified status. Fresh imports intentionally do not copy sessions, transient OAuth login state, throttle counters or operational evidence.
-
-Back up and stop writers before `python -m alembic upgrade head`; check with `python -m alembic check` before restarting. Readiness requires revision `0006`; startup performs no DDL. Downgrading removes membership/identity/notification data, so preserve a backup and do not roll back after onboarding teammates without an explicit data recovery plan.
-
-Native sign-in variables: `PUBLIC_APP_URL`, `MAIL_PROVIDER`, `MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `PASSWORD_LINK_MINUTES`. Production app URLs must use HTTPS and verification/recovery require configured TLS SMTP. AQ Web Auth0 variables are retired; preserve ChatGPT's exact MCP OAuth callback. The original owner-subject environment fields are migration inputs only. See [shared Auth0/invitation/ChatGPT instructions and acceptance checklist](auth0-mcp.md) and [permission matrix](team-permissions.md). No external changes have been applied.
-
-
-The import accepts only the configuration-only `workspace` row seeded by the empty migration. It verifies every other persistent-data table is empty before replacing that seed inside the copy transaction. It preserves the source workspace name and hashes every copied row, including memberships/identities, one-level comment replies and notifications. It refuses a second import without overwriting existing data.
-
-
-## Native login upgrade (revision 0006)
-
-Back up and stop writers, run Alembic upgrade/check, then restart. All prior user hashes, roles, grants, identity links, records and audit entries remain intact. Existing OAuth-only users establish local passwords through verified email recovery, not shared/default passwords. The old human OAuth routes cannot issue AQ sessions; MCP OAuth remains independent. No Auth0 tenant changes are needed to disable web login.
-
-Configure a trusted HTTPS `PUBLIC_APP_URL` and TLS SMTP through private server/host settings. Without email configuration, the owner can still sign in with the preserved password, but enrollment verification and recovery cannot send mail. Owner-only email diagnostics distinguish configuration and SMTP acceptance from actual inbox verification. No test mailbox or credential was supplied during implementation; actual delivery is unverified. See [native authentication](native-auth.md) for limits, failure handling, mailbox acceptance and recovery operations. Copy tools intentionally discard temporary verification/reset tokens and diagnostics during cutover; request new links afterward.
+- [Render Free restrictions and sleep](https://render.com/docs/free)
+- [Docker and image CMD](https://render.com/docs/docker)
+- [Render port binding](https://render.com/docs/web-services#port-binding)
+- [Pre-deploy availability](https://render.com/docs/deploys#pre-deploy-command)
+- [Neon direct versus pooled connections](https://neon.com/docs/connect/connection-pooling)
+- [Neon TLS and channel binding](https://neon.com/docs/connect/connect-securely)
+- [OpenAI MCP authentication](https://developers.openai.com/plugins/build/auth)

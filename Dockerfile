@@ -15,6 +15,7 @@ COPY backend/app/ ./app/
 COPY backend/migrations/ ./migrations/
 COPY backend/alembic.ini ./
 COPY deploy/ /app/deploy/
+COPY scripts/migrate_sqlite.py /app/scripts/migrate_sqlite.py
 COPY --from=frontend /build/dist/ /app/frontend/
 RUN chown -R aq:aq /app
 USER aq

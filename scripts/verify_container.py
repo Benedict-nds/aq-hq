@@ -35,6 +35,7 @@ def main():
     try:
         with tempfile.TemporaryDirectory(prefix="aq-container-review-") as directory:
             env_path = Path(directory) / "synthetic.env"
+            bootstrap_password = token_urlsafe(24)
             values = {
                 "ENVIRONMENT": "test",
                 "DATABASE_URL": f"postgresql+psycopg://aq_test@{database}/aq_synthetic",
@@ -43,7 +44,6 @@ def main():
                 "OWNER_EMAIL": "owner@aq.review.test",
                 "PUBLIC_APP_URL": "https://aq.review.test",
                 "AUTH0_CALLBACK_URL": "https://aq.review.test/api/auth/oauth/callback",
-                "OWNER_PASSWORD": token_urlsafe(24),
                 "ALLOWED_HOSTS": "aq.review.test,localhost,127.0.0.1",
                 "CORS_ORIGINS": "https://aq.review.test",
                 "API_URL": "http://127.0.0.1:8000",
@@ -117,7 +117,13 @@ def main():
             stage = "migrations_and_bootstrap"
             task("-m", "alembic", "upgrade", "head")
             task("-m", "alembic", "check")
+            values["BOOTSTRAP_OWNER_EMAIL"] = values["OWNER_EMAIL"]
+            values["BOOTSTRAP_OWNER_PASSWORD"] = bootstrap_password
+            write_env()
             task("-m", "app.bootstrap")
+            values.pop("BOOTSTRAP_OWNER_EMAIL")
+            values.pop("BOOTSTRAP_OWNER_PASSWORD")
+            write_env()
             values["MCP_OAUTH_OWNER_ID"] = task(
                 "-c",
                 "from app.db import SessionLocal; from app.models import User; from sqlalchemy import select; db=SessionLocal(); print(db.scalar(select(User.id))); db.close()",
@@ -202,7 +208,7 @@ def main():
                     "/api/auth/login",
                     json={
                         "email": values["OWNER_EMAIL"],
-                        "password": values["OWNER_PASSWORD"],
+                        "password": bootstrap_password,
                     },
                 )
                 assert login.status_code == 200
@@ -317,8 +323,9 @@ def main():
             assert all(
                 v not in output
                 for k, v in values.items()
-                if k in ("JWT_SECRET", "AGENT_API_KEY", "OWNER_PASSWORD")
+                if k in ("JWT_SECRET", "AGENT_API_KEY")
             )
+            assert bootstrap_password not in output
             print(
                 json.dumps(
                     {

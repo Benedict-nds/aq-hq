@@ -31,7 +31,7 @@ python3 scripts/configure.py --email YOUR_EMAIL
 npm --prefix frontend ci
 ```
 
-Replace `YOUR_EMAIL` with your owner email. The configuration script asks for your owner password and generates private signing and agent keys. It never overwrites existing configuration.
+Replace `YOUR_EMAIL` with your owner email. The configuration script generates private signing and agent keys. The explicit bootstrap command prompts for an initial owner password after migrations; it refuses any nonempty installation. It never overwrites existing configuration.
 
 First terminal:
 
@@ -51,11 +51,11 @@ npm run dev
 
 Open `http://localhost:5173` and sign in with your configured email and password. Start by adding the team and a project.
 
-`app.bootstrap` creates the initial owner once; changing the environment password later does not reset the stored password. Teammates join through owner invitations, emailed verification links and a personal password. See [shared-account setup](docs/auth0-mcp.md) and [permissions](docs/team-permissions.md).
+`app.bootstrap` creates the initial owner only in an empty installation. Its temporary `BOOTSTRAP_OWNER_PASSWORD` is never a runtime credential or password-reset mechanism. Skip bootstrap when importing existing accounts. Teammates join through owner invitations, emailed verification links and a personal password. See [shared-account setup](docs/auth0-mcp.md) and [permissions](docs/team-permissions.md).
 
 ## Production preparation
 
-See [production deployment and operations](docs/production.md) for the reviewed Render Blueprint, direct HTTPS OAuth MCP, environment checklist, data-preserving PostgreSQL import, backups, recovery and acceptance. **Prepared locally; not deployed; ChatGPT end-to-end connection remains unverified.** Applying the Blueprint creates paid resources and requires owner approval. The existing local tunnel/configuration remains available.
+See [Render Free + Neon deployment and operations](docs/production.md) for the Free Blueprint, local Docker migration/schema-check/bootstrap commands, existing-data import, and hosted HTTPS MCP setup. Prepared locally only; no deployment is authorized by these files. The verified local tunnel remains available; hosted OAuth must pass its own live acceptance test.
 
 Migrations `0002` and `0003` add revocable owner sessions, shared login throttling, and backend integration evidence for Workspace Settings. Back up SQLite before upgrading; existing bearer sessions must sign in again. No domain data is reset.
 

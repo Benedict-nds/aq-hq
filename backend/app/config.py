@@ -13,7 +13,6 @@ class Settings(BaseSettings):
     jwt_secret: str = Field(min_length=32)
     agent_api_key: str = Field(min_length=32)
     owner_email: str = "owner@aetherqore.local"
-    owner_password: str = Field(min_length=12)
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     api_url: str = "http://127.0.0.1:8000"
     environment: Literal["development", "test", "production"] = "development"
@@ -115,11 +114,6 @@ class Settings(BaseSettings):
                     raise ValueError(
                         "Production CORS origins must be explicit HTTPS origins"
                     )
-            if len(self.owner_password) < 16 or any(
-                x in self.owner_password.lower()
-                for x in ("password", "change-me", "demo")
-            ):
-                raise ValueError("Configure a strong production bootstrap password")
         return self
 
 
