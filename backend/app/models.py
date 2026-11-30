@@ -41,6 +41,9 @@ class Record(Base):
     __tablename__ = "records"
     __table_args__ = (CheckConstraint("version > 0", name="ck_records_version"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     kind: Mapped[str] = mapped_column(String(30), index=True)
     data: Mapped[dict] = mapped_column(JSON)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)

@@ -59,7 +59,13 @@ def test_populated_sqlite_upgrade_and_downgrade_preserve_domain_data(tmp_path):
     alembic("upgrade", "head")
     alembic("check")
     with sqlite3.connect(path) as db:
-        assert db.execute("SELECT * FROM records").fetchall() == record
+        assert (
+            db.execute(
+                "SELECT id,kind,data,version,created_at,updated_at FROM records"
+            ).fetchall()
+            == record
+        )
+        assert db.execute("SELECT deleted_at FROM records").fetchall() == [(None,)]
         assert (
             db.execute(
                 "SELECT id,parent_id,content,version FROM comments ORDER BY id"
@@ -130,7 +136,7 @@ def test_postgres_copy_preserves_membership_identity_comments_and_seed(tmp_path)
                         "CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)"
                     )
                 )
-                connection.execute(text("INSERT INTO alembic_version VALUES ('0007')"))
+                connection.execute(text("INSERT INTO alembic_version VALUES ('0008')"))
         with Session(source) as db:
             db.add(Workspace(id="workspace", name="Preserved workspace"))
             user = User(
@@ -186,6 +192,42 @@ def test_postgres_copy_preserves_membership_identity_comments_and_seed(tmp_path)
                 )
             )
             root_id, reply_id = root.id, reply.id
+            parent_task = Record(
+                kind="tasks",
+                data={
+                    "project_id": record.id,
+                    "title": "Parent",
+                    "parent_task_id": None,
+                },
+            )
+            db.add(parent_task)
+            db.flush()
+            child_task = Record(
+                kind="tasks",
+                data={
+                    "project_id": record.id,
+                    "title": "Child",
+                    "parent_task_id": parent_task.id,
+                },
+            )
+            from app.models import now
+
+            deleted_task = Record(
+                kind="tasks",
+                data={
+                    "project_id": record.id,
+                    "title": "Deleted",
+                    "parent_task_id": None,
+                },
+                deleted_at=now(),
+            )
+            db.add_all([child_task, deleted_task])
+            db.flush()
+            parent_id, child_id, deleted_id = (
+                parent_task.id,
+                child_task.id,
+                deleted_task.id,
+            )
             db.commit()
         with Session(target) as db:
             db.add(Workspace(id="workspace", name="Empty migration seed"))
@@ -206,6 +248,8 @@ def test_postgres_copy_preserves_membership_identity_comments_and_seed(tmp_path)
             assert db.get(Workspace, "workspace").name == "Preserved workspace"
             assert db.get(Comment, reply_id).parent_id == root_id
             assert db.scalar(select(User)).email_verified
+            assert db.get(Record, child_id).data["parent_task_id"] == parent_id
+            assert db.get(Record, deleted_id).deleted_at is not None
         with pytest.raises(ValueError, match="empty"):
             module.transfer(source, target)
     finally:

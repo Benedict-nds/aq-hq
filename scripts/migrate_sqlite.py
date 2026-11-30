@@ -76,9 +76,9 @@ def transfer(source, target):
     with source.connect() as src, target.begin() as dst:
         src.execute(text("PRAGMA query_only=ON"))
         dst.execute(text("SELECT pg_advisory_xact_lock(1095848273)"))
-        if dst.scalar(text("SELECT version_num FROM alembic_version")) != "0007":
+        if dst.scalar(text("SELECT version_num FROM alembic_version")) != "0008":
             raise ValueError("Run target migrations first")
-        if src.scalar(text("SELECT version_num FROM alembic_version")) != "0007":
+        if src.scalar(text("SELECT version_num FROM alembic_version")) != "0008":
             raise ValueError("Upgrade the source snapshot first")
         for table in TABLES:
             if table.name == "workspaces":

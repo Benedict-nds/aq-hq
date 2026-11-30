@@ -334,3 +334,58 @@ test("viewer navigation hides administration and all task writes", async () => {
   expect(within(dialog).queryByRole("button", { name: "Edit" })).toBeNull();
   expect(within(dialog).queryByLabelText("Your comment")).toBeNull();
 });
+
+test("task hierarchy groups and collapses children, preserves search context, and creates a linked subtask", async () => {
+  const base = {
+    project_id: "p1",
+    status: "todo",
+    priority: "medium",
+    assignee_id: null,
+    estimate_hours: "5",
+    dependencies: [],
+  };
+  tasks = [
+    {
+      id: "parent",
+      kind: "tasks",
+      version: 1,
+      data: { ...base, title: "Delivery parent", parent_task_id: null },
+    },
+    {
+      id: "child",
+      kind: "tasks",
+      version: 1,
+      data: { ...base, title: "Specific child", parent_task_id: "parent" },
+    },
+  ];
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole("heading", { name: "AQ pilot" });
+  await user.click(screen.getByRole("button", { name: "Tasks" }));
+  expect(
+    screen.getByRole("button", { name: "Specific child" }),
+  ).toBeInTheDocument();
+  await user.click(
+    screen.getByRole("button", { name: "Toggle subtasks for Delivery parent" }),
+  );
+  expect(
+    screen.queryByRole("button", { name: "Specific child" }),
+  ).not.toBeInTheDocument();
+  const search = screen.getByRole("searchbox");
+  await user.type(search, "Specific child");
+  expect(
+    screen.getByRole("button", { name: "Delivery parent" }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Specific child" }),
+  ).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Delivery parent" }));
+  await user.click(screen.getByRole("button", { name: "Add subtask" }));
+  const dialog = screen.getByRole("dialog", { name: "Add subtask" });
+  expect(within(dialog).getByLabelText("Project")).toBeDisabled();
+  await user.type(within(dialog).getByLabelText("Name"), "New subtask");
+  await user.click(within(dialog).getByRole("button", { name: "Save task" }));
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0].body.parent_task_id).toBe("parent");
+  expect(writes[0].body.project_id).toBe("p1");
+});

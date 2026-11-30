@@ -212,7 +212,7 @@ def workload(
     return {
         "week_start": start.isoformat(),
         "members": services.workload(db, start),
-        "method": "Open task estimates spread evenly over weekdays between start and due dates. Undated tasks are reported separately.",
+        "method": "Open leaf-task estimates (parents with subtasks excluded) spread evenly over weekdays between start and due dates. Undated tasks are reported separately.",
     }
 
 
@@ -220,10 +220,11 @@ def workload(
 def records(
     kind: str,
     project_id: str | None = None,
+    parent_task_id: str | None = None,
     identity=Depends(actor),
     db=Depends(get_db),
 ):
-    return services.list_records(db, kind, project_id, identity)
+    return services.list_records(db, kind, project_id, identity, parent_task_id)
 
 
 @app.get("/api/records/{kind}/{record_id}")
@@ -260,6 +261,25 @@ def update(
             record_id=record_id,
             expected_version=payload.expected_version,
             data=payload.data,
+        ),
+        identity,
+    )
+    db.commit()
+    return result
+
+
+@app.delete("/api/records/tasks/{record_id}")
+def delete_task(
+    record_id: str, payload: UpdateInput, identity=Depends(human), db=Depends(get_db)
+):
+    result = services.mutate(
+        db,
+        Operation(
+            kind="tasks",
+            action="delete",
+            record_id=record_id,
+            expected_version=payload.expected_version,
+            data={},
         ),
         identity,
     )

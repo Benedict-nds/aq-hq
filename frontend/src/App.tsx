@@ -1,3 +1,5 @@
+import TaskHierarchy from "./TaskHierarchy";
+import { leafTasks, groupedTasks } from "./taskTree";
 import AuthPage from "./AuthPage";
 import TaskProgressEditor from "./TaskProgressEditor";
 import Notifications from "./Notifications";
@@ -214,6 +216,7 @@ const defaults: Record<Kind, Data> = {
   },
   team: { name: "", role: "", skills: [], hours_per_week: "20" },
   tasks: {
+    parent_task_id: null,
     project_id: "",
     title: "",
     description: "",
@@ -268,6 +271,7 @@ const defaults: Record<Kind, Data> = {
 function Editor({
   kind,
   row,
+  parent,
   store,
   project,
   onClose,
@@ -275,6 +279,7 @@ function Editor({
 }: {
   kind: Kind;
   row?: Row;
+  parent?: Row;
   store: Store;
   project: string;
   onClose: () => void;
@@ -285,8 +290,17 @@ function Editor({
       ? cleanData(row)
       : {
           ...structuredClone(defaults[kind]),
+          ...(parent
+            ? { parent_task_id: parent.id, project_id: parent.data.project_id }
+            : {}),
           ...(kind !== "team" && kind !== "projects"
-            ? { project_id: project || store.projects[0]?.id || "" }
+            ? {
+                project_id:
+                  parent?.data.project_id ||
+                  project ||
+                  store.projects[0]?.id ||
+                  "",
+              }
             : {}),
         },
   );
@@ -297,7 +311,7 @@ function Editor({
       ...d,
       [key]: value,
       ...(key === "project_id" && kind === "tasks"
-        ? { milestone_id: null, dependencies: [] }
+        ? { milestone_id: null, dependencies: [], parent_task_id: null }
         : {}),
     }));
   const field = (
@@ -342,6 +356,7 @@ function Editor({
       {label}
       <select
         required={!nullable}
+        disabled={!!parent && key === "project_id"}
         value={data[key] ?? ""}
         onChange={(e) => set(key, e.target.value || (nullable ? null : ""))}
       >
@@ -386,10 +401,13 @@ function Editor({
   }
   return (
     <Modal
-      title={`${row ? "Edit" : "New"} ${singular[kind]}`}
+      title={
+        parent ? "Add subtask" : `${row ? "Edit" : "New"} ${singular[kind]}`
+      }
       onClose={onClose}
     >
       <form onSubmit={save}>
+        {parent && <p className="muted">Subtask of {parent.data.title}</p>}
         <div className="form-grid">
           {kind !== "projects" &&
             kind !== "team" &&
@@ -724,7 +742,11 @@ export default function App() {
     [error, setError] = useState(""),
     [loading, setLoading] = useState(true),
     [mobile, setMobile] = useState(false),
-    [editor, setEditor] = useState<{ kind: Kind; row?: Row } | null>(null),
+    [editor, setEditor] = useState<{
+      kind: Kind;
+      row?: Row;
+      parent?: Row;
+    } | null>(null),
     [detail, setDetail] = useState<Row | null>(null),
     [proposal, setProposal] = useState<Proposal | null>(null),
     [busy, setBusy] = useState(false),
@@ -734,6 +756,7 @@ export default function App() {
     identity: string;
     user_id: string;
   } | null>(null);
+  const [collapsedTasks, setCollapsedTasks] = useState<Set<string>>(new Set());
   const isOwner = account?.role === "owner";
   const canEdit = (row: Row) =>
     isOwner || (account?.role === "member" && row.kind === "tasks");
@@ -863,7 +886,7 @@ export default function App() {
     store.projects.find((p) => p.id === id)?.data.name || "Unknown project";
   const memberName = (id: string) =>
     store.team.find((p) => p.id === id)?.data.name || "Unassigned";
-  const openTasks = related(store.tasks).filter(
+  const openTasks = related(leafTasks(store.tasks)).filter(
     (t) => t.data.status !== "done",
   );
   const overdue = openTasks.filter(
@@ -926,7 +949,9 @@ export default function App() {
       </>
     );
   function projectCard(r: Row) {
-    const tasks = store.tasks.filter((t) => t.data.project_id === r.id);
+    const tasks = leafTasks(
+      store.tasks.filter((t) => t.data.project_id === r.id),
+    );
     const done = tasks.filter((t) => t.data.status === "done").length;
     const progress = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
     return (
@@ -984,47 +1009,80 @@ export default function App() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((t) => (
-              <tr key={t.id} onClick={() => setDetail(t)}>
-                <td>
-                  <button className="table-title" onClick={() => setDetail(t)}>
-                    {t.data.title}
-                  </button>
-                  <small>{projectName(t.data.project_id)}</small>
-                </td>
-                <td>
-                  <Badge value={t.data.status} />
-                </td>
-                <td>
-                  <span className="person">
-                    <span className="avatar small">
-                      {memberName(t.data.assignee_id).slice(0, 1)}
-                    </span>
-                    {memberName(t.data.assignee_id)}
-                  </span>
-                </td>
-                <td>
-                  <span className={"priority " + t.data.priority}>
-                    {t.data.priority}
-                  </span>
-                </td>
-                <td
-                  className={
-                    t.data.status !== "done" &&
-                    t.data.due_date &&
-                    t.data.due_date < localDate()
-                      ? "late"
-                      : ""
-                  }
+            {groupedTasks(rows, store.tasks, collapsedTasks, !!search).map(
+              (t) => (
+                <tr
+                  key={t.id}
+                  className={t.data.parent_task_id ? "subtask-row" : ""}
+                  onClick={() => setDetail(t)}
                 >
-                  {dateLabel(t.data.due_date)}
-                  {t.data.status !== "done" &&
-                    t.data.due_date &&
-                    t.data.due_date < localDate() && <small>Overdue</small>}
-                </td>
-                <td>{t.data.estimate_hours}h</td>
-              </tr>
-            ))}
+                  <td>
+                    {store.tasks.some(
+                      (c) => c.data.parent_task_id === t.id,
+                    ) && (
+                      <button
+                        className="hierarchy-toggle"
+                        aria-expanded={!!search || !collapsedTasks.has(t.id)}
+                        aria-label={`Toggle subtasks for ${t.data.title}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCollapsedTasks((previous) => {
+                            const next = new Set(previous);
+                            if (next.has(t.id)) next.delete(t.id);
+                            else next.add(t.id);
+                            return next;
+                          });
+                        }}
+                      >
+                        {!search && collapsedTasks.has(t.id) ? "▸" : "▾"}
+                      </button>
+                    )}
+                    <button
+                      className="table-title"
+                      onClick={() => setDetail(t)}
+                    >
+                      {t.data.title}
+                    </button>
+                    <small>{projectName(t.data.project_id)}</small>
+                  </td>
+                  <td>
+                    <Badge value={t.data.status} />
+                  </td>
+                  <td>
+                    <span className="person">
+                      <span className="avatar small">
+                        {memberName(t.data.assignee_id).slice(0, 1)}
+                      </span>
+                      {memberName(t.data.assignee_id)}
+                    </span>
+                  </td>
+                  <td>
+                    <span className={"priority " + t.data.priority}>
+                      {t.data.priority}
+                    </span>
+                  </td>
+                  <td
+                    className={
+                      t.data.status !== "done" &&
+                      t.data.due_date &&
+                      t.data.due_date < localDate()
+                        ? "late"
+                        : ""
+                    }
+                  >
+                    {dateLabel(t.data.due_date)}
+                    {t.data.status !== "done" &&
+                      t.data.due_date &&
+                      t.data.due_date < localDate() && <small>Overdue</small>}
+                  </td>
+                  <td>
+                    {store.tasks.some((c) => c.data.parent_task_id === t.id)
+                      ? `${store.tasks.filter((c) => c.data.parent_task_id === t.id).reduce((sum, c) => sum + Number(c.data.estimate_hours), 0)}h · subtasks`
+                      : `${t.data.estimate_hours}h`}
+                  </td>
+                </tr>
+              ),
+            )}
           </tbody>
         </table>
       </div>
@@ -1716,6 +1774,7 @@ export default function App() {
         <Editor
           kind={editor.kind}
           row={editor.row}
+          parent={editor.parent}
           store={store}
           project={project}
           onClose={() => setEditor(null)}
@@ -1756,7 +1815,8 @@ export default function App() {
                 ([k, v]) =>
                   v !== "" &&
                   (v !== null || k === "assignee_id") &&
-                  k !== "project_id",
+                  k !== "project_id" &&
+                  k !== "parent_task_id",
               )
               .map(([k, v]) => (
                 <div className="detail-field" key={k}>
@@ -1840,6 +1900,27 @@ export default function App() {
                   )}
                 </div>
               ))}
+            {detail.kind === "tasks" && (
+              <TaskHierarchy
+                key={detail.id}
+                task={detail}
+                tasks={store.tasks}
+                owner={isOwner}
+                onOpen={setDetail}
+                onAdd={() => {
+                  setEditor({ kind: "tasks", parent: detail });
+                  setDetail(null);
+                }}
+                onChanged={async () => {
+                  await refresh();
+                  setDetail(await api<Row>(`/records/tasks/${detail.id}`));
+                }}
+                onDeleted={async () => {
+                  setDetail(null);
+                  await saved();
+                }}
+              />
+            )}
             {(detail.kind === "projects" || detail.kind === "tasks") && (
               <CommentsThread
                 key={`${detail.kind}:${detail.id}`}
@@ -1903,7 +1984,9 @@ export default function App() {
                       <h4>Proposed</h4>
                       <pre>
                         {op.action === "delete"
-                          ? "Comment deleted; replies remain visible."
+                          ? op.kind === "tasks"
+                            ? "Task deleted; comments and audit history retained. Subtasks must be detached or explicitly deleted first."
+                            : "Comment deleted; replies remain visible."
                           : JSON.stringify(op.data, null, 2)}
                       </pre>
                     </div>

@@ -212,3 +212,7 @@ Migration `0006` preserves credential hashes and marks OAuth-only accounts as ne
 ### Brevo transactional email
 
 Brevo HTTPS delivery supports opt-in invitation emails, account verification and password recovery alongside SMTP. Migration `0007` adds persistent duplicate-send claims, invitation request receipts and a conservative free-tier budget. [Private setup, sender limitations and live acceptance](docs/brevo-email.md). Provider acceptance and inbox delivery are distinct; real delivery must be verified separately.
+
+### Subtasks
+
+Tasks support one level of real subtasks, owner-managed attachment/detachment, manual parent completion guards, grouped task lists, and leaf-only progress/capacity rollups. MCP changes remain owner-approved proposals. Apply migration `0008` before restarting with this code. See [subtask behavior, calculation and local rollout](docs/subtasks.md).

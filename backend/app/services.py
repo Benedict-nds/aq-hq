@@ -16,7 +16,7 @@ def fail(message, code=422):
 
 def get_record(db, kind, record_id):
     record = db.get(Record, record_id)
-    if not record or record.kind != kind:
+    if not record or record.kind != kind or record.deleted_at:
         fail("Record not found", 404)
     return record
 
@@ -53,6 +53,8 @@ def public(record):
             "markup": money(markup),
             "proposed_price": money(total + markup),
         }
+    if record.kind == "tasks":
+        data.setdefault("parent_task_id", None)
     return {
         "id": record.id,
         "kind": record.kind,
@@ -63,7 +65,7 @@ def public(record):
     }
 
 
-def list_records(db, kind, project_id=None, identity=None):
+def list_records(db, kind, project_id=None, identity=None, parent_task_id=None):
     if kind not in SCHEMAS:
         fail("Unknown record type", 404)
     if (
@@ -73,12 +75,18 @@ def list_records(db, kind, project_id=None, identity=None):
     ):
         fail("Workspace capacity and costing are owner-only", 403)
     records = db.scalars(
-        select(Record).where(Record.kind == kind).order_by(Record.created_at.desc())
+        select(Record)
+        .where(Record.kind == kind, Record.deleted_at.is_(None))
+        .order_by(Record.created_at.desc())
     ).all()
     return [
         public(r)
         for r in records
         if (project_id is None or r.data.get("project_id") == project_id)
+        and (
+            parent_task_id is None
+            or (kind == "tasks" and r.data.get("parent_task_id") == parent_task_id)
+        )
         and (identity is None or access.can_read(db, r, identity))
     ]
 
@@ -88,6 +96,7 @@ def validate_links(db, kind, data, record_id=None):
         get_record(db, "projects", data["project_id"])
     if kind != "tasks":
         return
+    validate_hierarchy(db, data, record_id)
     if data["assignee_id"]:
         get_record(db, "team", data["assignee_id"])
     if data["milestone_id"]:
@@ -112,7 +121,9 @@ def validate_links(db, kind, data, record_id=None):
                 fail("Complete dependencies before starting or completing this task")
     # Do not allow edits to invalidate records that already reference this task.
     if record_id:
-        for candidate in db.scalars(select(Record).where(Record.kind == "tasks")):
+        for candidate in db.scalars(
+            select(Record).where(Record.kind == "tasks", Record.deleted_at.is_(None))
+        ):
             if (
                 candidate.id == record_id
                 or record_id not in candidate.data["dependencies"]
@@ -127,14 +138,98 @@ def validate_links(db, kind, data, record_id=None):
                 fail("Active dependent tasks require this task to stay completed")
 
 
+def active_tasks(db):
+    return list(
+        db.scalars(
+            select(Record).where(Record.kind == "tasks", Record.deleted_at.is_(None))
+        )
+    )
+
+
+def leaf_tasks(tasks):
+    parents = {
+        t.data.get("parent_task_id") for t in tasks if t.data.get("parent_task_id")
+    }
+    return [t for t in tasks if t.id not in parents]
+
+
+def validate_hierarchy(db, data, record_id=None):
+    # Evaluate the proposed graph, not stale persisted relationships. Parent completion
+    # implicitly waits for all children, so include those edges in dependency cycles.
+    graph = {r.id: r.data for r in active_tasks(db)}
+    key = record_id or "__new_task__"
+    graph[key] = data
+    for task_id, task in graph.items():
+        parent_id = task.get("parent_task_id")
+        if parent_id:
+            parent = graph.get(parent_id)
+            if not parent or parent_id == task_id:
+                fail("Parent must be another existing task")
+            if parent["project_id"] != task["project_id"]:
+                fail("Parent and subtask must belong to the same project")
+            if parent.get("parent_task_id"):
+                fail("Only one level of subtasks is supported")
+            if parent["status"] == "done" and task["status"] != "done":
+                fail(
+                    "Complete all subtasks before completing the parent; reopen the parent before adding or reopening incomplete subtasks"
+                )
+    edges = {
+        task_id: list(task.get("dependencies", [])) for task_id, task in graph.items()
+    }
+    for task_id, task in graph.items():
+        if task.get("parent_task_id"):
+            edges[task["parent_task_id"]].append(task_id)
+    visiting, visited = set(), set()
+
+    def visit(task_id):
+        if task_id in visiting:
+            fail("Task hierarchy and dependencies cannot contain cycles")
+        if task_id in visited:
+            return
+        visiting.add(task_id)
+        for dep in edges.get(task_id, []):
+            visit(dep)
+        visiting.remove(task_id)
+        visited.add(task_id)
+
+    for task_id in graph:
+        visit(task_id)
+
+
+def delete_task(db, op, actor, identity):
+    record = get_record(db, "tasks", op.record_id)
+    if record.version != op.expected_version:
+        fail("Record changed. Refresh and review the current version.", 409)
+    for candidate in active_tasks(db):
+        if candidate.data.get("parent_task_id") == record.id:
+            fail("Detach or explicitly delete all subtasks before deleting this parent")
+        if record.id in candidate.data.get("dependencies", []):
+            fail("Remove task dependencies before deleting this task")
+    before = dict(record.data)
+    record.deleted_at = now()
+    record.updated_at = now()
+    db.flush()
+    audit(
+        db,
+        actor,
+        "tasks.delete",
+        record.id,
+        {"before": before, "after": None},
+        principal=identity,
+    )
+    return {**public(record), "deleted": True}
+
+
 def mutate(db, op: Operation, actor, principal=None):
     lock_workspace(db)
     identity = principal or actor
-    if op.kind != "comments":
+    if op.kind != "comments" and op.action != "delete":
         # Normalize defaults before comparing the member's permitted task fields.
         normalized = SCHEMAS[op.kind].model_validate(op.data).model_dump(mode="json")
         op = op.model_copy(update={"data": normalized})
     access.operation(db, op, identity)
+    if op.kind == "tasks" and op.action == "delete":
+        return delete_task(db, op, actor, identity)
     if op.kind == "comments":
         from . import comments
 
@@ -155,7 +250,11 @@ def mutate(db, op: Operation, actor, principal=None):
         if op.kind == "milestones" and before["project_id"] != data["project_id"]:
             if any(
                 r.data.get("milestone_id") == record.id
-                for r in db.scalars(select(Record).where(Record.kind == "tasks"))
+                for r in db.scalars(
+                    select(Record).where(
+                        Record.kind == "tasks", Record.deleted_at.is_(None)
+                    )
+                )
             ):
                 fail("Cannot move a milestone with assigned tasks")
         record.data = data
@@ -174,6 +273,18 @@ def mutate(db, op: Operation, actor, principal=None):
         principal=identity,
     )
     return public(record)
+
+
+def hierarchy_versions(db, op):
+    roots = {op.record_id, op.data.get("parent_task_id")} - {None}
+    if op.record_id:
+        roots.add(get_record(db, "tasks", op.record_id).data.get("parent_task_id"))
+    roots.discard(None)
+    return {
+        t.id: t.version
+        for t in active_tasks(db)
+        if t.id in roots or t.data.get("parent_task_id") in roots
+    }
 
 
 def propose(db, payload: ProposalInput, identity="agent"):
@@ -199,10 +310,13 @@ def propose(db, payload: ProposalInput, identity="agent"):
     if existing:
         if not visible_proposal(db, existing, identity):
             fail("Proposal not found", 404)
-        if (
-            existing.operations != operations
-            or existing.explanation != payload.explanation
-        ):
+        if [
+            {k: v for k, v in item.items() if k != "hierarchy_versions"}
+            for item in existing.operations
+        ] != [
+            {k: v for k, v in item.items() if k != "hierarchy_versions"}
+            for item in operations
+        ] or existing.explanation != payload.explanation:
             fail("Request key already belongs to a different proposal", 409)
         return proposal_public(existing, db)
     # Validate shapes now; references and versions are checked again when approved.
@@ -212,8 +326,15 @@ def propose(db, payload: ProposalInput, identity="agent"):
 
             comments.validate(db, op, identity)
         else:
-            data = SCHEMAS[op.kind].model_validate(op.data).model_dump(mode="json")
+            data = (
+                {}
+                if op.action == "delete"
+                else SCHEMAS[op.kind].model_validate(op.data).model_dump(mode="json")
+            )
             access.operation(db, op.model_copy(update={"data": data}), identity)
+    for op, stored in zip(payload.operations, operations):
+        if op.kind == "tasks":
+            stored["hierarchy_versions"] = hierarchy_versions(db, op)
     proposal = Proposal(
         request_key=scoped_key,
         initiating_user_id=member.user_id,
@@ -261,6 +382,14 @@ def decide(db, proposal_id, decision, actor):
         principal = access.principal_for(
             db, proposal.initiating_user_id, True, proposal.agent_identity
         )
+        for value in proposal.operations:
+            operation = Operation.model_validate(value)
+            if operation.kind == "tasks" and operation.hierarchy_versions is not None:
+                if hierarchy_versions(db, operation) != operation.hierarchy_versions:
+                    fail(
+                        "Task hierarchy changed. Submit a fresh proposal for owner review.",
+                        409,
+                    )
         proposal.result = [
             mutate(
                 db,
@@ -279,11 +408,7 @@ def decide(db, proposal_id, decision, actor):
 def workload(db, week_start: date):
     # Estimates are spread evenly over weekdays in a task's explicit date range.
     week_end = week_start + timedelta(days=6)
-    tasks = [
-        r
-        for r in db.scalars(select(Record).where(Record.kind == "tasks"))
-        if r.data["status"] != "done"
-    ]
+    tasks = [r for r in leaf_tasks(active_tasks(db)) if r.data["status"] != "done"]
     output = []
     for member in db.scalars(select(Record).where(Record.kind == "team")):
         allocated = Decimal(0)
@@ -327,6 +452,9 @@ def workload(db, week_start: date):
 def comments_context(db, op):
     from . import comments
 
+    target = db.get(Record, op["data"]["record_id"])
+    if target is not None and target.deleted_at:
+        return None
     comment = comments.find(
         db,
         op["data"]["record_kind"],

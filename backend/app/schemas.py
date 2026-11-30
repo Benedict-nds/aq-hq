@@ -36,6 +36,12 @@ class Member(Strict):
 
 
 class Task(Strict):
+    parent_task_id: (
+        Annotated[
+            str, StringConstraints(strip_whitespace=True, min_length=1, max_length=36)
+        ]
+        | None
+    ) = None
     project_id: str
     title: Short
     description: Note = ""
@@ -133,11 +139,12 @@ class Operation(Strict):
     record_id: str | None = None
     expected_version: int | None = Field(default=None, ge=1)
     data: dict
+    hierarchy_versions: dict[str, int] | None = None
 
     @model_validator(mode="after")
     def update_version(self):
-        if self.action == "delete" and self.kind != "comments":
-            raise ValueError("Only comments support deletion")
+        if self.action == "delete" and self.kind not in ("comments", "tasks"):
+            raise ValueError("Only comments and tasks support deletion")
         if self.action in ("update", "delete") and (
             not self.record_id or self.expected_version is None
         ):

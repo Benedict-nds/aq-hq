@@ -87,6 +87,8 @@ def project_ids(db, member):
 
 def can_read(db, record, identity):
     member = membership(db, identity)
+    if record.deleted_at:
+        return False
     if member.role == "owner":
         return True
     if record.kind in ("team", "costing"):
@@ -102,7 +104,14 @@ def can_read(db, record, identity):
             return False
     # Return no relationship IDs that point out of the granted project.
     if record.kind == "tasks":
-        for dep in record.data.get("dependencies", []):
+        for dep in [
+            *record.data.get("dependencies", []),
+            *(
+                [record.data["parent_task_id"]]
+                if record.data.get("parent_task_id")
+                else []
+            ),
+        ]:
             linked = db.get(Record, dep)
             if (
                 not linked
