@@ -132,3 +132,26 @@ test("shows honest loading/error states and retries the supported status endpoin
   expect(fetcher).toHaveBeenCalledTimes(2);
   expect(fetcher.mock.calls[1][0]).toBe("/api/workspace/settings");
 });
+
+test.each(["owner", "member", "viewer"])(
+  "personal account controls remain available to %s",
+  async (role) => {
+    reply({ ...base, workspace: { ...base.workspace, role } });
+    render(<WorkspaceSettings />);
+    expect(screen.getByRole("heading", { name: "Account" })).toBeVisible();
+    expect(screen.queryByLabelText("Current password")).toBeNull();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Change password" }),
+    );
+    expect(screen.getByLabelText("Current password")).toHaveAttribute(
+      "autocomplete",
+      "current-password",
+    );
+    expect(screen.getByRole("button", { name: "Save password" })).toBeEnabled();
+    await screen.findByRole("heading", { name: "Workspace & access" });
+    if (role !== "owner")
+      expect(
+        screen.queryByRole("button", { name: "Manage members" }),
+      ).toBeNull();
+  },
+);

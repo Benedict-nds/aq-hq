@@ -21,7 +21,16 @@ from .models import (
     now,
 )
 from .schemas import Strict
-from .security import owner, passwords, password_verification_slots, throttle_action
+from .password_policy import Password
+from .security import (
+    owner,
+    human,
+    actor,
+    bearer,
+    passwords,
+    password_verification_slots,
+    throttle_action,
+)
 
 router = APIRouter()
 Email = Annotated[
@@ -34,9 +43,6 @@ Email = Annotated[
     ),
 ]
 Token = Annotated[str, StringConstraints(min_length=20, max_length=200)]
-Password = Annotated[
-    str, StringConstraints(min_length=16, max_length=128, pattern=r"^[^\x00]*$")
-]
 
 
 class EmailInput(Strict):
@@ -54,6 +60,56 @@ class TokenInput(Strict):
 class PasswordInput(TokenInput):
     password: Password
     password_confirmation: Password
+
+
+class PasswordChangeInput(Strict):
+    current_password: Annotated[str, StringConstraints(max_length=1024)]
+    new_password: Password
+    password_confirmation: Password
+
+
+@router.post("/api/auth/password/change")
+def change_password(
+    payload: PasswordChangeInput,
+    request: Request,
+    identity=Depends(human),
+    credentials=Depends(bearer),
+    db=Depends(get_db),
+):
+    throttle_action(db, host(request), "password-change", identity.user_id, 10, 5)
+    if payload.new_password != payload.password_confirmation:
+        raise HTTPException(422, "Passwords do not match.")
+    lock_workspace(db)
+    # Recheck the session after acquiring the shared lock: a concurrent reset or
+    # password change may have revoked it while this request was waiting.
+    db.expire_all()
+    current = actor(credentials, db)
+    access.membership(db, current)
+    user = db.scalar(select(User).where(User.id == current.user_id).with_for_update())
+    with password_verification_slots:
+        if (
+            not user.local_password_enabled
+            or not user.password_hash
+            or not passwords.verify(payload.current_password, user.password_hash)
+        ):
+            raise HTTPException(
+                400,
+                "Current password is incorrect. If you have not established a native password, use Forgot password.",
+            )
+        user.password_hash = passwords.hash(payload.new_password)
+    db.execute(delete(OwnerSession).where(OwnerSession.user_id == user.id))
+    db.execute(
+        update(EmailToken)
+        .where(EmailToken.user_id == user.id, EmailToken.used_at.is_(None))
+        .values(used_at=now())
+    )
+    services.audit(
+        db, current, "account.password_changed", user.id, {"sessions_revoked": True}
+    )
+    db.commit()
+    return {
+        "message": "Your password has been changed. Sign in again with your new password."
+    }
 
 
 def host(request):
@@ -232,8 +288,6 @@ def set_password(payload: PasswordInput, request: Request, db=Depends(get_db)):
     )
     if payload.password != payload.password_confirmation:
         raise HTTPException(422, "Passwords do not match.")
-    if not payload.password.strip():
-        raise HTTPException(422, "Password cannot contain only whitespace.")
     lock_workspace(db)
     row, user = check(db, payload.token)
     with password_verification_slots:

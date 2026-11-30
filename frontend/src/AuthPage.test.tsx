@@ -93,7 +93,7 @@ test("invitation requires requesting verification before a password can be chose
 test("reset validates the link, confirms password and revokes the browser session", async () => {
   const user = userEvent.setup();
   const changed = vi.fn();
-  const fetcher = vi.fn(async (path: string) =>
+  const fetcher = vi.fn(async (path: string, _init: any) =>
     Response.json(
       path.endsWith("/check")
         ? { valid: true, purpose: "reset" }
@@ -160,4 +160,41 @@ test("expired links give a useful recovery path without showing a password form"
     screen.getByRole("link", { name: "Request a new password link" }),
   ).toHaveAttribute("href", "#forgot");
   expect(screen.queryByLabelText("New password")).toBeNull();
+});
+
+test.each([
+  "#reset=synthetic-reset-capability",
+  "#enroll=synthetic-enrollment-capability",
+])("eight-character policy and visibility for %s", async (route) => {
+  const fetcher = vi.fn(async (path: string, _init: any) =>
+    Response.json(
+      path.endsWith("/check")
+        ? {
+            valid: true,
+            purpose: route.startsWith("#enroll") ? "enrollment" : "reset",
+          }
+        : { message: "Your password has been saved." },
+    ),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  render(<AuthPage route={route} {...props} />);
+  const user = userEvent.setup();
+  const input = await screen.findByLabelText("New password");
+  expect(input).toHaveAttribute("minlength", "8");
+  expect(input).toHaveAttribute("autocomplete", "new-password");
+  await user.type(input, "seven77");
+  await user.type(screen.getByLabelText("Confirm new password"), "seven77");
+  await user.click(screen.getByRole("button", { name: "Save password" }));
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  await user.type(input, "8");
+  await user.type(screen.getByLabelText("Confirm new password"), "8");
+  await user.click(screen.getByRole("button", { name: "Show new password" }));
+  expect(input).toHaveAttribute("type", "text");
+  await user.click(
+    screen.getByRole("button", { name: "Show confirm new password" }),
+  );
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByRole("button", { name: "Save password" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("saved");
+  expect(JSON.parse(fetcher.mock.calls[1][1].body).password).toBe("seven778");
 });

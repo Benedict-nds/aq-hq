@@ -71,7 +71,7 @@ docker run --rm --env-file /private/tmp/aq-migration.env \
 
 ### A. Fresh, empty installation only
 
-After migrations, fill `/private/tmp/aq-bootstrap.env` using `deploy/bootstrap.env.example`. Set `BOOTSTRAP_OWNER_EMAIL` equal to `OWNER_EMAIL` and choose a unique 16–128 character password privately. Do not reuse an example, shared password, MCP credential or signing key.
+After migrations, fill `/private/tmp/aq-bootstrap.env` using `deploy/bootstrap.env.example`. Set `BOOTSTRAP_OWNER_EMAIL` equal to `OWNER_EMAIL` and choose a unique 8–128 character password privately. Do not reuse an example, shared password, MCP credential or signing key.
 
 ```sh
 docker run --rm --env-file /private/tmp/aq-migration.env \

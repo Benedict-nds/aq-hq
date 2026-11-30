@@ -216,3 +216,7 @@ Brevo HTTPS delivery supports opt-in invitation emails, account verification and
 ### Subtasks
 
 Tasks support one level of real subtasks, owner-managed attachment/detachment, manual parent completion guards, grouped task lists, and leaf-only progress/capacity rollups. MCP changes remain owner-approved proposals. Apply migration `0008` before restarting with this code. See [subtask behavior, calculation and local rollout](docs/subtasks.md).
+
+### Personal password settings
+
+All active roles can use **Settings → Account → Change password**. Native password-setting flows share an 8–128 character policy with spaces allowed and no composition requirements. Show/Hide controls support password managers. Changing a password revokes all human sessions and requires sign-in again, without changing MCP OAuth links or workspace permissions. Existing passwords remain valid; no migration is required. See [native account documentation](docs/native-auth.md#passwords-and-personal-account-settings).

@@ -22,8 +22,8 @@ def empty_install():
         ("", token_urlsafe(24)),
         ("other@example.com", token_urlsafe(24)),
         ("owner@example.com", ""),
-        ("owner@example.com", "demo-password-123456"),
-        ("owner@example.com", " " * 20),
+        ("owner@example.com", "seven77"),
+        ("owner@example.com", " " * 7),
         ("owner@example.com", "x" * 129),
     ],
 )

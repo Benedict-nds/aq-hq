@@ -7,6 +7,7 @@ from .config import settings
 from .db import SessionLocal
 from .models import Audit, OwnerSession, User
 from .security import passwords
+from .password_policy import validate_password
 
 
 def rotate(db, current, replacement):
@@ -17,16 +18,11 @@ def rotate(db, current, replacement):
     )
     if user is None or not passwords.verify(current, user.password_hash):
         raise ValueError("Current owner password is incorrect")
-    if (
-        len(replacement) < 16
-        or replacement == current
-        or any(
-            word in replacement.lower() for word in ("password", "change-me", "demo")
-        )
-    ):
-        raise ValueError("Use a different strong password of at least 16 characters")
+    validate_password(replacement)
+    if replacement == current:
+        raise ValueError("Choose a different password.")
     user.password_hash = passwords.hash(replacement)
-    user.local_password_enabled=True
+    user.local_password_enabled = True
     db.execute(delete(OwnerSession).where(OwnerSession.user_id == user.id))
     db.add(
         Audit(

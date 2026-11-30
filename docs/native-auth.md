@@ -38,7 +38,7 @@ Owners can inspect **Settings → Manage members → Email delivery** or owner-o
 
 1. Owner creates a one-use invitation with role and project grants, copies the link, and shares it privately. Creating a link does **not** send an email.
 2. Recipient opens `/#invite=...`, enters the invited email and requests verification. Invitation possession alone cannot create an account or set a password.
-3. AQ sends a separate expiring verification link only to the invited address. The recipient opens it and sets/ confirms a unique 16–128 character password. The account and membership are activated only when that email token is redeemed successfully. The invitation is consumed atomically.
+3. AQ sends a separate expiring verification link only to the invited address. The recipient opens it and sets/ confirms a unique 8–128 character password. The account and membership are activated only when that email token is redeemed successfully. The invitation is consumed atomically.
 4. The person signs in with their personal email/password. Owners, members and viewers use the same form; roles/project grants still control every request.
 
 Cancelled, expired or accepted invitations cannot enroll. Existing active accounts use Forgot password; suspended/removed members must be explicitly restored by an owner before recovery. Enrollment does not silently overwrite an existing membership or grant set. No public signup exists. Unlinked capacity records never become login accounts automatically.
@@ -74,3 +74,13 @@ Use an explicitly authorized mailbox only. Do not test by sending mail to teamma
 5. Confirm the original owner password/access still works and existing MCP OAuth identity mappings/agent approval boundaries remain intact.
 
 Mocked SMTP and automated protocol tests are not real delivery verification. If credentials or an authorized mailbox are unavailable, report delivery as **unverified**.
+
+## Passwords and personal account settings
+
+All native password-setting paths use **8–128 characters**: invitation verification/enrollment, verified password establishment, recovery/reset, Settings → Account → Change password, initial-owner bootstrap and the owner rotation CLI. Spaces are preserved exactly. Uppercase letters, numbers and symbols are optional; there are no composition rules. Pasting, autofill and password managers are supported. Existing password hashes and login compatibility are unchanged; nobody is forced to change a password. The login form does not apply the new minimum retroactively. NUL characters are rejected.
+
+Login and all password-setting fields start hidden and have labeled Show/Hide buttons. Toggling preserves the entered value, selection and input focus and never submits a form. Current-password and new-password autocomplete hints remain available to password managers.
+
+Every active owner, member and viewer can change their **own** native password in Settings → Account. The account section is compact by default; **Change password** opens a responsive dialog. Cancel, close or Escape clears all fields/errors and returns focus to the trigger. Focus remains inside the dialog while it is open. During saving, dismissal is disabled until the request finishes so closing cannot imply cancellation of a password change. `POST /api/auth/password/change` takes only `current_password`, `new_password` and `password_confirmation`; an account ID is never accepted. Bearer-session authentication, active membership, shared rate limits and the existing workspace lock apply. Current password verification and hashing use the existing Argon2 service. A successful change revokes all human sessions, consumes outstanding reset tokens, records a password-free `account.password_changed` audit event, clears the browser session and requires sign-in again. Wrong-current-password errors leave the existing session usable. Users who have not yet established a native password must use the verified email recovery flow.
+
+This endpoint is unavailable to MCP agents and cannot be included in proposals. Native password changes do not alter Auth0 passwords, explicit issuer/subject links, MCP authorization epochs, memberships, grants or owner-only proposal approval. Suspended/removed accounts remain blocked. No database migration is required for these policy and personal-settings changes. Restart the local backend to load the endpoint; no real account password needs to change during rollout or tests.

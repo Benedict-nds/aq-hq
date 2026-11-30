@@ -389,3 +389,49 @@ test("task hierarchy groups and collapses children, preserves search context, an
   expect(writes[0].body.parent_task_id).toBe("parent");
   expect(writes[0].body.project_id).toBe("p1");
 });
+
+test("viewer password change clears the app session and returns to sign-in with confirmation", async () => {
+  role = "viewer";
+  const original = globalThis.fetch;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, init?: RequestInit) => {
+      if (String(input) === "/api/workspace/settings")
+        return Response.json({
+          workspace: {
+            name: "AQ pilot",
+            owner: "viewer@example.test",
+            role: "viewer",
+            agent_permissions: [],
+            approval_requirement: "Owner approval",
+          },
+          integration: {
+            status: "not_configured",
+            configuration_ready: false,
+            last_authenticated_request_at: null,
+            last_successful_verification_at: null,
+            next_step: "Set up authorization",
+          },
+        });
+      if (String(input) === "/api/auth/password/change")
+        return Response.json({
+          message:
+            "Your password has been changed. Sign in again with your new password.",
+        });
+      return original(input, init);
+    }),
+  );
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole("heading", { name: "AQ pilot" });
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  await screen.findByRole("heading", { name: "Account" });
+  await user.click(screen.getByRole("button", { name: "Change password" }));
+  await user.type(screen.getByLabelText("Current password"), "old password");
+  await user.type(screen.getByLabelText("New password"), "abcdefgh");
+  await user.type(screen.getByLabelText("Confirm new password"), "abcdefgh");
+  await user.click(screen.getByRole("button", { name: "Save password" }));
+  expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent("Sign in again");
+  expect(sessionStorage.getItem("aq-token")).toBeNull();
+});

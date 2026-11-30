@@ -1852,3 +1852,69 @@ nav button svg,
   min-height: 2rem;
   cursor: pointer;
 }
+
+.password-field {
+  display: grid;
+  gap: 0.5rem;
+}
+.password-control {
+  position: relative;
+}
+.password-control input {
+  padding-right: 4.75rem;
+}
+.password-toggle {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  min-height: 32px;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.account-settings {
+  margin-bottom: 1.5rem;
+}
+.account-settings form {
+  display: grid;
+  gap: 1rem;
+  max-width: 32rem;
+}
+.account-settings form > button {
+  justify-self: start;
+}
+.login-form .password-field {
+  margin: 20px 0;
+}
+.login-form .password-field label {
+  margin: 0;
+}
+.account-settings > button {
+  align-self: start;
+  justify-self: start;
+}
+.account-password-modal {
+  width: 560px;
+}
+.account-password-form {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+.account-password-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+@media (max-width: 480px) {
+  .account-password-actions > button {
+    flex: 1;
+  }
+}

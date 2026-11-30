@@ -9,6 +9,7 @@ from .config import settings
 from .db import Base, SessionLocal, lock_workspace
 from .models import User
 from .security import passwords
+from .password_policy import validate_password
 
 
 def validate_credentials(email, password, expected_email):
@@ -18,15 +19,7 @@ def validate_credentials(email, password, expected_email):
         or email != expected_email.strip().lower()
     ):
         raise ValueError("BOOTSTRAP_OWNER_EMAIL must match the configured OWNER_EMAIL")
-    if (
-        not 16 <= len(password) <= 128
-        or not password.strip()
-        or "\x00" in password
-        or any(word in password.lower() for word in ("password", "change-me", "demo"))
-    ):
-        raise ValueError(
-            "Use a unique strong BOOTSTRAP_OWNER_PASSWORD of 16–128 characters"
-        )
+    validate_password(password)
     return email
 
 
@@ -56,7 +49,7 @@ def main():
     email = os.environ.get("BOOTSTRAP_OWNER_EMAIL", config.owner_email)
     password = os.environ.get("BOOTSTRAP_OWNER_PASSWORD", "")
     if not password and sys.stdin.isatty():
-        password = getpass("New initial owner password (hidden, 16–128 characters): ")
+        password = getpass("New initial owner password (hidden, 8–128 characters): ")
         if password != getpass("Confirm initial owner password (hidden): "):
             raise ValueError("Bootstrap passwords do not match")
     email = validate_credentials(email, password, config.owner_email)

@@ -1,11 +1,15 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import PasswordField from "./PasswordField";
+import { passwordError } from "./passwordPolicy";
 import { api } from "./api";
 export default function AuthPage({
   route,
+  notice,
   onLogin,
   onPasswordChanged,
 }: {
   route: string;
+  notice?: string;
   onLogin: () => void;
   onPasswordChanged: () => void;
 }) {
@@ -58,14 +62,21 @@ export default function AuthPage({
       active = false;
     };
   }, [route]);
+  const pending = useRef(false);
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (pending.current) return;
     setError("");
     setMessage("");
+    if (mode === "password" && passwordError(password)) {
+      setError(passwordError(password));
+      return;
+    }
     if (mode === "password" && password !== confirmation) {
       setError("Passwords do not match.");
       return;
     }
+    pending.current = true;
     setBusy(true);
     try {
       if (mode === "login") {
@@ -108,6 +119,7 @@ export default function AuthPage({
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   }
@@ -140,6 +152,7 @@ export default function AuthPage({
       <div className="login-form">
         <form onSubmit={submit}>
           <h2>{title}</h2>
+          {notice && mode === "login" && <p role="status">{notice}</p>}
           <p>
             {mode === "login"
               ? "Sign in to your company workspace."
@@ -164,39 +177,36 @@ export default function AuthPage({
             </label>
           )}
           {(mode === "login" || (mode === "password" && valid && !saved)) && (
-            <label>
-              {mode === "login" ? "Password" : "New password"}
-              <input
-                required
-                type="password"
-                autoComplete={
-                  mode === "login" ? "current-password" : "new-password"
-                }
-                minLength={mode === "password" ? 16 : undefined}
-                maxLength={mode === "password" ? 128 : 1024}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                disabled={busy}
-              />
-            </label>
+            <PasswordField
+              key={mode + route}
+              label={mode === "login" ? "Password" : "New password"}
+              required
+              autoComplete={
+                mode === "login" ? "current-password" : "new-password"
+              }
+              minLength={mode === "password" ? 8 : undefined}
+              maxLength={mode === "password" ? 128 : 1024}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={busy}
+            />
           )}
           {mode === "password" && valid && !saved && (
             <>
-              <label>
-                Confirm new password
-                <input
-                  required
-                  type="password"
-                  autoComplete="new-password"
-                  minLength={16}
-                  maxLength={128}
-                  value={confirmation}
-                  onChange={(e) => setConfirmation(e.target.value)}
-                  disabled={busy}
-                />
-              </label>
+              <PasswordField
+                key={route}
+                label="Confirm new password"
+                required
+                autoComplete="new-password"
+                minLength={8}
+                maxLength={128}
+                value={confirmation}
+                onChange={(e) => setConfirmation(e.target.value)}
+                disabled={busy}
+              />
               <small>
-                Use 16–128 characters. A long, unique passphrase works well.
+                Use 8–128 characters. Spaces are allowed; a long, unique
+                passphrase works well.
               </small>
             </>
           )}

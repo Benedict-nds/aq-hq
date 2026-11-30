@@ -1,3 +1,4 @@
+import Modal from "./Modal";
 import TaskHierarchy from "./TaskHierarchy";
 import { leafTasks, groupedTasks } from "./taskTree";
 import AuthPage from "./AuthPage";
@@ -130,77 +131,6 @@ function Empty({
           Create the first one
         </button>
       )}
-    </div>
-  );
-}
-function Modal({
-  title,
-  children,
-  onClose,
-}: {
-  title: string;
-  children: React.ReactNode;
-  onClose: () => void;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const prev = document.activeElement as HTMLElement;
-    ref.current
-      ?.querySelector<HTMLElement>("input,button,select,textarea")
-      ?.focus();
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-      if (e.key === "Tab") {
-        const nodes = ref.current?.querySelectorAll<HTMLElement>(
-          'button,input,select,textarea,[tabindex="0"]',
-        );
-        if (!nodes?.length) return;
-        const first = nodes[0],
-          last = nodes[nodes.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("keydown", key);
-      prev?.focus();
-    };
-  }, []);
-  return (
-    <div
-      className="overlay"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="modal"
-        ref={ref}
-      >
-        <header>
-          <div>
-            <span className="eyebrow">AETHERQORE WORKSPACE</span>
-            <h2>{title}</h2>
-          </div>
-          <button
-            className="icon-btn"
-            aria-label="Close dialog"
-            onClick={onClose}
-          >
-            <X />
-          </button>
-        </header>
-        {children}
-      </div>
     </div>
   );
 }
@@ -761,6 +691,7 @@ export default function App() {
   const canEdit = (row: Row) =>
     isOwner || (account?.role === "member" && row.kind === "tasks");
   const [authRoute, setAuthRoute] = useState(location.hash);
+  const [authNotice, setAuthNotice] = useState("");
   const refreshSequence = useRef(0);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const closeMenuButton = useRef<HTMLButtonElement>(null);
@@ -931,8 +862,10 @@ export default function App() {
         )}
         <AuthPage
           route={authRoute}
+          notice={authNotice}
           onPasswordChanged={clearSession}
           onLogin={() => {
+            setAuthNotice("");
             setAccount(null);
             setDetail(null);
             setEditor(null);
@@ -1746,7 +1679,15 @@ export default function App() {
                   )}
                 </section>
               )}
-              {page === "settings" && <WorkspaceSettings />}
+              {page === "settings" && (
+                <WorkspaceSettings
+                  onPasswordChanged={(message) => {
+                    clearSession();
+                    location.hash = "sign-in";
+                    setAuthNotice(message);
+                  }}
+                />
+              )}
               <Notifications
                 onOpen={(kind, id) =>
                   void api<Row>(`/records/${kind}/${id}`)

@@ -1,3 +1,4 @@
+import AccountSettings from "./AccountSettings";
 import MemberAdmin from "./MemberAdmin";
 import { useEffect, useState } from "react";
 import {
@@ -58,7 +59,11 @@ function EvidenceTime({
   );
 }
 
-export default function WorkspaceSettings() {
+export default function WorkspaceSettings({
+  onPasswordChanged = () => {},
+}: {
+  onPasswordChanged?: (message: string) => void;
+}) {
   const [data, setData] = useState<WorkspaceSettingsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -116,6 +121,7 @@ export default function WorkspaceSettings() {
   };
   return (
     <div className="workspace-settings" aria-busy={loading}>
+      <AccountSettings onPasswordChanged={onPasswordChanged} />
       <div className="settings-toolbar">
         <p>Manage workspace access and review integration evidence.</p>
         <button
