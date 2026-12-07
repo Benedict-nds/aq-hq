@@ -1,3 +1,4 @@
+import GitHubIssues, { type Issue } from "./GitHubIssues";
 import GitHubPullRequests, { type Pull } from "./GitHubPullRequests";
 import Disclosure from "./Disclosure";
 import { Github, Link2, Plus, RefreshCw } from "lucide-react";
@@ -18,9 +19,8 @@ type Repository = {
   version: number;
   synced_at: string | null;
   error: string | null;
-  data: { pulls?: Pull[]; issues?: Item[]; workflows?: Run[]; limits?: string };
+  data: { pulls?: Pull[]; issues?: Issue[]; workflows?: Run[]; limits?: string };
 };
-type Item = { number: number; title: string; state: string };
 type Run = {
   id: number;
   name: string;
@@ -418,24 +418,7 @@ export function GitHubProject({
               })
             }
           />
-          <h4>Issues</h4>
-          {!repo.data.issues?.length && (
-            <p className="muted">No issues synchronized.</p>
-          )}
-          <ul>
-            {repo.data.issues?.map((i) => (
-              <li key={i.number}>
-                <a
-                  href={`https://github.com/${repo.full_name}/issues/${i.number}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  #{i.number} {i.title}
-                </a>{" "}
-                · {i.state}
-              </li>
-            ))}
-          </ul>
+          <GitHubIssues repository={repo.full_name} issues={repo.data.issues} synchronized={!!repo.synced_at} />
           <p className="muted">{repo.data.limits}</p>
         </article>
       ))}
