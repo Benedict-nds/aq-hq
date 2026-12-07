@@ -435,3 +435,39 @@ test("viewer password change clears the app session and returns to sign-in with 
   expect(screen.getByRole("status")).toHaveTextContent("Sign in again");
   expect(sessionStorage.getItem("aq-token")).toBeNull();
 });
+
+test("summary cards navigate to matching lists and allow clearing the filter", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  const active = await screen.findByRole("button", { name: "View active projects" });
+  active.focus();
+  await user.keyboard("{Enter}");
+  expect(location.hash).toBe("#projects");
+  expect(screen.getByRole("button", { name: "Show all" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Show all" }));
+  expect(screen.queryByRole("button", { name: "Show all" })).not.toBeInTheDocument();
+  for (const [label, destination] of [["open tasks", "tasks"], ["overdue tasks", "tasks"], ["awaiting review", "approvals"]]) {
+    await user.click(screen.getByRole("button", { name: "Overview" }));
+    await user.click(screen.getByRole("button", { name: `View ${label}` }));
+    expect(location.hash).toBe(`#${destination}`);
+    expect(screen.getByRole("button", { name: "Show all" })).toBeInTheDocument();
+  }
+  expect(writes).toHaveLength(0);
+});
+
+test("overdue summary excludes completed and undated work", async () => {
+  tasks = [
+    { id: "late", kind: "tasks", version: 1, data: { title: "Late delivery", project_id: "p1", status: "todo", due_date: "2000-01-01", priority: "medium" } },
+    { id: "done", kind: "tasks", version: 1, data: { title: "Finished delivery", project_id: "p1", status: "done", due_date: "2000-01-01", priority: "medium" } },
+    { id: "undated", kind: "tasks", version: 1, data: { title: "Undated delivery", project_id: "p1", status: "todo", priority: "medium" } },
+  ];
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "View overdue tasks" }));
+  expect(screen.getByText("Late delivery")).toBeInTheDocument();
+  expect(screen.queryByText("Finished delivery")).not.toBeInTheDocument();
+  expect(screen.queryByText("Undated delivery")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Show all" }));
+  expect(screen.getByText("Finished delivery")).toBeInTheDocument();
+  expect(screen.getByText("Undated delivery")).toBeInTheDocument();
+});
