@@ -739,7 +739,7 @@ export default function App() {
     const fn = () => {
       const v = location.hash.slice(1);
       setAuthRoute(location.hash);
-      if (v in names) setPage(v as Page);
+      if (v in names) { setPage(v as Page); if (v === "overview") setSummaryFilter(""); }
     };
     window.addEventListener("hashchange", fn);
     return () => window.removeEventListener("hashchange", fn);
@@ -802,11 +802,13 @@ export default function App() {
       ["team", "costing", "activity"].includes(p)
     )
       p = "overview";
+    setSummaryFilter("");
     setPage(p);
     location.hash = p;
     setSearch("");
     if (mobile) closeMenu();
   }
+  const [summaryFilter, setSummaryFilter] = useState("");
   const pending = proposals.filter((p) => p.status === "pending").length;
   const related = (rows: Row[]) =>
     rows.filter(
@@ -827,7 +829,10 @@ export default function App() {
     (t) => t.data.due_date && t.data.due_date < localDate(),
   );
   const blocked = openTasks.filter((t) => t.data.status === "blocked");
-  const projects = related(store.projects);
+  const projects = related(store.projects).filter(p => summaryFilter !== "Active projects" || p.data.status === "active");
+  const visibleTasks = summaryFilter === "Open tasks" ? openTasks : summaryFilter === "Overdue tasks" ? overdue : related(store.tasks);
+  const visibleProposals = summaryFilter === "Awaiting review" ? proposals.filter(p => p.status === "pending") : proposals;
+
   const edit = (kind: Kind, row?: Row) => {
     if (!isOwner && (!row || !canEdit(row))) return;
     setDetail(null);
@@ -945,7 +950,7 @@ export default function App() {
             </tr>
           </thead>
           <tbody>
-            {groupedTasks(rows, store.tasks, collapsedTasks, !!search).map(
+            {groupedTasks(rows, store.tasks, collapsedTasks, !!search || !!summaryFilter).map(
               (t) => (
                 <tr
                   key={t.id}
@@ -1252,6 +1257,7 @@ export default function App() {
                     {[
                       {
                         label: "Active projects",
+                        destination: "projects" as Page,
                         value: projects.filter(
                           (p) => p.data.status === "active",
                         ).length,
@@ -1260,24 +1266,29 @@ export default function App() {
                       },
                       {
                         label: "Open tasks",
+                        destination: "tasks" as Page,
                         value: openTasks.length,
                         sub: `${blocked.length} currently blocked`,
                         icon: ListTodo,
                       },
                       {
                         label: "Overdue tasks",
+                        destination: "tasks" as Page,
                         value: overdue.length,
                         sub: "Open work past its due date",
                         icon: Clock3,
                       },
                       {
                         label: "Awaiting review",
+                        destination: "approvals" as Page,
                         value: pending,
                         sub: "Proposed agent changes",
                         icon: ClipboardCheck,
                       },
                     ].map((s) => (
-                      <div className="stat" key={s.label}>
+                      <button type="button" className="stat" key={s.label}
+                        aria-label={`View ${s.label.toLowerCase()}`}
+                        onClick={() => { go(s.destination); setSummaryFilter(s.label); }}>
                         <div>
                           <span>{s.label}</span>
                           <span className="stat-icon">
@@ -1286,7 +1297,7 @@ export default function App() {
                         </div>
                         <strong>{s.value}</strong>
                         <small>{s.sub}</small>
-                      </div>
+                      </button>
                     ))}
                   </div>
                   <div className="overview-lower">
@@ -1408,6 +1419,11 @@ export default function App() {
                   </section>
                 </>
               )}
+              {summaryFilter && (
+                <div className="summary-filter"><span>{summaryFilter}</span>
+                  <button type="button" className="text-btn" onClick={() => setSummaryFilter("")}>Show all</button>
+                </div>
+              )}
               {kinds.includes(page as Kind) && (
                 <>
                   <div className="list-toolbar">
@@ -1429,7 +1445,7 @@ export default function App() {
                                 .toLowerCase()
                                 .includes(search.toLowerCase()),
                             )
-                          : related(store[page as Kind])
+                          : page === "projects" ? projects : page === "tasks" ? visibleTasks : related(store[page as Kind])
                         ).length
                       }{" "}
                       records
@@ -1451,7 +1467,7 @@ export default function App() {
                     ))}
                   {page === "tasks" && (
                     <div className="panel">
-                      {taskTable(related(store.tasks))}
+                      {taskTable(visibleTasks)}
                     </div>
                   )}
                   {page === "team" && (
@@ -1622,8 +1638,8 @@ export default function App() {
               )}
               {page === "approvals" && (
                 <>
-                  {proposals.length ? (
-                    proposals.map((p) => (
+                  {visibleProposals.length ? (
+                    visibleProposals.map((p) => (
                       <button
                         className="proposal-card panel"
                         key={p.id}

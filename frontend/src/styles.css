@@ -2111,3 +2111,20 @@ button:disabled { cursor: not-allowed; }
 @media (max-width: 670px) { .comment-actions .text-btn { min-height: 44px; } }
 .settings-card .error, .settings-card p[role="alert"] { color: var(--danger); }
 .settings-card .inline-notice { color: var(--success); }
+
+/* GitHub links and PR snapshots use AQ's brand and separate active/history states. */
+.github-section a, .github-section a:visited { color: var(--primary); text-decoration-color: currentColor; text-underline-offset: .2em; }
+.github-section a:hover { color: var(--primary-hover); }
+.github-pulls { display: grid; gap: 1rem; min-width: 0; }
+.github-pulls > .section-heading { margin: 0; }
+.github-pulls .aq-disclosure > summary > span { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
+.github-pull-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+.github-pull-heading > a { min-width: 0; font-weight: 650; overflow-wrap: anywhere; }
+.github-pull-heading > .badge { flex-shrink: 0; }
+.github-pull-checks h5 { color: var(--muted); font-size: .75rem; font-weight: 550; margin: 0 0 .4rem; }
+@media(max-width:600px) { .github-pull-heading { flex-wrap: wrap; } }
+
+button.stat { text-align: left; cursor: pointer; }
+button.stat:hover { border-color: var(--primary); }
+.summary-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 18px; }
+.summary-filter > span { font-weight: 650; }

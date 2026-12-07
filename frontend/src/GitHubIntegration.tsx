@@ -1,3 +1,4 @@
+import GitHubPullRequests, { type Pull } from "./GitHubPullRequests";
 import Disclosure from "./Disclosure";
 import { Github, Link2, Plus, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -20,15 +21,6 @@ type Repository = {
   data: { pulls?: Pull[]; issues?: Item[]; workflows?: Run[]; limits?: string };
 };
 type Item = { number: number; title: string; state: string };
-type Pull = Item & {
-  requested_reviewers?: { id: string; login: string }[];
-  requested_teams?: string[];
-  review_status: string;
-  merge_status: string;
-  merged: boolean;
-  commit_status?: string;
-  checks?: { name: string; status: string; conclusion: string | null }[];
-};
 type Run = {
   id: number;
   name: string;
@@ -398,69 +390,34 @@ export function GitHubProject({
               </li>
             ))}
           </ul>
-          <h4>Pull requests</h4>
-          {!repo.data.pulls?.length && (
-            <p className="muted">No pull requests synchronized.</p>
-          )}
-          {repo.data.pulls?.map((p) => (
-            <div key={p.number} className="github-item">
-              <a
-                href={`https://github.com/${repo.full_name}/pull/${p.number}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                #{p.number} {p.title}
-              </a>
-              <p>
-                {p.merged ? "Merged" : p.state} · Review:{" "}
-                {readable(p.review_status)} · Merge: {readable(p.merge_status)}
-              </p>
-              <p>
-                Requested reviewers:{" "}
-                {p.requested_reviewers?.map((r) => r.login).join(", ") ||
-                  "None"}
-                {p.requested_teams?.length
-                  ? ` · Teams: ${p.requested_teams.join(", ")}`
-                  : ""}
-              </p>
-              <ul>
-                {p.checks?.map((c, i) => (
-                  <li key={i}>
-                    {c.name}: {readable(c.conclusion || c.status)}
-                  </li>
-                ))}
-              </ul>
-              {p.commit_status && <p>Commit status: {p.commit_status}</p>}
-              <button
-                className="text-btn"
-                disabled={busy}
-                onClick={() =>
-                  void action(async () => {
-                    const detail = await api<Pull>(
-                      `/github/repositories/${repo.id}/pulls/${p.number}`,
-                    );
-                    setRepos((old) =>
-                      old.map((r) =>
-                        r.id === repo.id
-                          ? {
-                              ...r,
-                              data: {
-                                ...r.data,
-                                pulls: r.data.pulls?.map((x) =>
-                                  x.number === p.number ? detail : x,
-                                ),
-                              },
-                            }
-                          : r,
-                      ),
-                    );
-                  })
-                }
-              >
-                Load current reviews and checks for #{p.number}
-              </button>
-            </div>
-          ))}
+          <GitHubPullRequests
+            repository={repo.full_name}
+            pulls={repo.data.pulls}
+            synchronized={!!repo.synced_at}
+            busy={busy}
+            onRefresh={(number) =>
+              void action(async () => {
+                const detail = await api<Pull>(
+                  `/github/repositories/${repo.id}/pulls/${number}`,
+                );
+                setRepos((old) =>
+                  old.map((r) =>
+                    r.id === repo.id
+                      ? {
+                          ...r,
+                          data: {
+                            ...r.data,
+                            pulls: r.data.pulls?.map((p) =>
+                              p.number === number ? detail : p,
+                            ),
+                          },
+                        }
+                      : r,
+                  ),
+                );
+              })
+            }
+          />
           <h4>Issues</h4>
           {!repo.data.issues?.length && (
             <p className="muted">No issues synchronized.</p>

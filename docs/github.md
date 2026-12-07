@@ -81,6 +81,8 @@ The worker runs in the backend process every ten seconds while enabled. Durable 
 
 In-app notifications cover individual review requests, changes requested (to the PR author), merged PRs and failed/timed-out/action-required workflows. Recipients use exact linked GitHub numeric IDs plus current AQ project access; display/mark-read additionally rechecks their current GitHub repository rights. Team-only review requests are shown on PRs but do not fan out to team members: that would require extra organization permissions, which V1 does not request. No emails or teammate messages are sent.
 
+The project UI separates open pull requests from a collapsed “Recently closed / merged” section. Counts describe the synchronized snapshot, not the repository’s full history. Completed PRs show their merged/closed outcome and recorded results without implying pending reviews or mergeability checks.
+
 Snapshots show the latest 100 issues, 30 workflow runs and up to 20 enriched PRs. All open PRs are listed up to the safe pagination ceiling (1,000; larger repositories report `pagination_limit` instead of claiming a complete sync). Load individual PR details for reviews/checks outside the enriched subset. Initial sync can create notifications for currently relevant/recent conditions; it is not a historical event replay. Webhooks coalesce and canonical reads avoid stale-event regression, but a transient state that changes again before sync may not produce a notice. GitHub mergeability can be unknown while GitHub computes it. These are provider snapshots, not a guaranteed real-time event stream.
 
 ## Local verification and live acceptance
