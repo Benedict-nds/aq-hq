@@ -1,3 +1,4 @@
+import { Github, ChevronDown, Link2, Plus, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type Row } from "./api";
 
@@ -137,14 +138,49 @@ export function GitHubSettings() {
             </div>
           )}
           {pending.map((p) => (
-            <div className="callout github-review" key={p.id}>
-              <div>
-                <h3>Confirm verified GitHub identity</h3>
-                <p>
-                  GitHub: {p.login} (ID {p.github_id})
-                </p>
-                <p>AQ account ID: {p.aq_user_id}</p>
+            <section
+              className="github-review"
+              aria-labelledby={`github-review-${p.id}`}
+              key={p.id}
+            >
+              <div className="github-review-heading">
+                <span className="github-review-icon">
+                  <Github size={22} aria-hidden="true" />
+                </span>
+                <div>
+                  <h3 id={`github-review-${p.id}`}>
+                    Confirm verified GitHub identity
+                  </h3>
+                  <p className="muted">
+                    Review the accounts below before linking.
+                  </p>
+                </div>
+              </div>
+              <dl className="github-review-accounts">
+                <div className="github-review-account">
+                  <dt>GitHub account</dt>
+                  <dd>{p.login}</dd>
+                </div>
+                <div>
+                  <dt>GitHub ID</dt>
+                  <dd>
+                    <code>{p.github_id}</code>
+                  </dd>
+                </div>
+                <div>
+                  <dt>AQ account ID</dt>
+                  <dd>
+                    <code>{p.aq_user_id}</code>
+                  </dd>
+                </div>
+              </dl>
+              <p className="muted">
+                Your AQ role and project access stay unchanged.
+              </p>
+              <div className="github-review-actions">
                 <button
+                  type="button"
+                  className="primary"
                   disabled={busy}
                   onClick={() =>
                     void action(async () => {
@@ -155,10 +191,10 @@ export function GitHubSettings() {
                     })
                   }
                 >
-                  Confirm this identity link
+                  {busy ? "Linking identity…" : "Confirm this identity link"}
                 </button>
               </div>
-            </div>
+            </section>
           ))}
           {config.owner && (
             <>
@@ -267,31 +303,47 @@ export function GitHubProject({
     );
   }
   return (
-    <section className="github-section">
-      <h3>GitHub</h3>
-      <p className="muted">
-        GitHub status is separate from AQ task status. No task is automatically
-        closed.
-      </p>
+    <section className="github-section github-project">
+      <div className="github-project-heading">
+        <div className="github-project-title">
+          <span className="github-review-icon">
+            <Github size={22} aria-hidden="true" />
+          </span>
+          <div>
+            <h3>GitHub</h3>
+            <p className="muted">
+              Repositories, workflows, issues and pull requests.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="secondary"
+          disabled={busy}
+          onClick={() => void action(load)}
+        >
+          <RefreshCw size={15} aria-hidden="true" />
+          {busy ? "Loading…" : "Reload GitHub view"}
+        </button>
+      </div>
       {error && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
       {notice && <p role="status">{notice}</p>}
-      <button
-        className="secondary"
-        disabled={busy}
-        onClick={() => void action(load)}
-      >
-        Reload GitHub view
-      </button>
       {!loaded && <p role="status">Loading repositories…</p>}
       {loaded && !repos.length && (
-        <p>
-          No accessible repositories linked. Link your GitHub identity in
-          Settings first.
-        </p>
+        <div className="github-empty-state">
+          <Link2 size={24} aria-hidden="true" />
+          <div>
+            <h4>No repositories to show</h4>
+            <p className="muted">
+              Link a selected repository below. Repository access also requires
+              your GitHub identity in Settings.
+            </p>
+          </div>
+        </div>
       )}
       {repos.map((repo) => (
         <article className="github-repository" key={repo.id}>
@@ -430,87 +482,119 @@ export function GitHubProject({
         </article>
       ))}
       {owner && (
-        <details>
-          <summary>Link a selected repository</summary>
-          <div className="github-form">
-            <button
-              className="secondary"
-              disabled={busy}
-              onClick={() =>
-                void action(async () =>
-                  setInstalls(
-                    await api<typeof installs>("/github/installations"),
-                  ),
-                )
-              }
-            >
-              Load my App installations
-            </button>
-            <label>
-              Installation
-              <select
-                value={install}
+        <details className="github-connect">
+          <summary>
+            <span>
+              <Plus size={18} aria-hidden="true" />
+              Link a selected repository
+            </span>
+            <ChevronDown
+              size={18}
+              className="github-connect-chevron"
+              aria-hidden="true"
+            />
+          </summary>
+          <div className="github-form github-connect-form">
+            <p className="muted">
+              Choose an App installation, then a repository available to your
+              GitHub account.
+            </p>
+            <div className="github-connect-step">
+              <span className="github-step-label">1 · App installation</span>
+              <button
+                className="secondary"
                 disabled={busy}
-                onChange={(e) => {
-                  setInstall(e.target.value);
-                  setSelected("");
-                  setAvailable([]);
-                }}
+                onClick={() =>
+                  void action(async () =>
+                    setInstalls(
+                      await api<typeof installs>("/github/installations"),
+                    ),
+                  )
+                }
               >
-                <option value="">Choose installation</option>
-                {installs
-                  .filter((i) => i.repository_selection === "selected")
-                  .map((i) => (
-                    <option key={i.id} value={i.id}>
-                      {i.account} · {i.id}
+                Load my App installations
+              </button>
+              <label>
+                Installation
+                <select
+                  value={install}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setInstall(e.target.value);
+                    setSelected("");
+                    setAvailable([]);
+                  }}
+                >
+                  <option value="">Choose installation</option>
+                  {installs
+                    .filter((i) => i.repository_selection === "selected")
+                    .map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {i.account} · {i.id}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            </div>
+            <div className="github-connect-step">
+              <span className="github-step-label">2 · Selected repository</span>
+              <button
+                className="secondary"
+                disabled={busy || !install}
+                onClick={() =>
+                  void action(async () =>
+                    setAvailable(
+                      await api<typeof available>(
+                        `/github/installations/${install}/repositories`,
+                      ),
+                    ),
+                  )
+                }
+              >
+                Load selected repositories
+              </button>
+              <label>
+                Repository
+                <select
+                  value={selected}
+                  disabled={busy}
+                  onChange={(e) => setSelected(e.target.value)}
+                >
+                  <option value="">Choose repository</option>
+                  {available.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.full_name}
                     </option>
                   ))}
-              </select>
-            </label>
-            <button
-              className="secondary"
-              disabled={busy || !install}
-              onClick={() =>
-                void action(async () =>
-                  setAvailable(
-                    await api<typeof available>(
-                      `/github/installations/${install}/repositories`,
-                    ),
-                  ),
-                )
-              }
-            >
-              Load selected repositories
-            </button>
-            <label>
-              Repository
-              <select
-                value={selected}
-                disabled={busy}
-                onChange={(e) => setSelected(e.target.value)}
+                </select>
+              </label>
+            </div>
+            <div className="github-connect-footer">
+              <p className="muted">
+                Linking starts synchronization and may add in-app notifications.
+                AQ task status stays unchanged.
+              </p>
+              <button
+                type="button"
+                className="primary"
+                disabled={busy || !selected}
+                onClick={() =>
+                  void action(async () => {
+                    await api(
+                      `/github/projects/${projectId}/repositories`,
+                      post({
+                        installation_id: install,
+                        repository_id: selected,
+                      }),
+                    );
+                    await load();
+                  })
+                }
               >
-                <option value="">Choose repository</option>
-                {available.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.full_name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              disabled={busy || !selected}
-              onClick={() =>
-                void action(async () => {
-                  await api(
-                    `/github/projects/${projectId}/repositories`,
-                    post({ installation_id: install, repository_id: selected }),
-                  );
-                  await load();
-                })
-              }
-            >
-              Link repository to this project
-            </button>
+                <Link2 size={16} aria-hidden="true" />
+                Link repository to this project
+              </button>
+            </div>
           </div>
         </details>
       )}
