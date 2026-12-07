@@ -29,6 +29,15 @@ Existing OAuth identities remain mapped to the same User IDs after native passwo
 2. Using the existing owner-only administration API, link `{user_id, issuer, subject}` via `POST /api/members/identity-link`. Use the exact configured issuer and Auth0 User ID. An identity already assigned to another account is rejected. No email-only linking is performed. An owner may explicitly restore a disabled mapping after review.
 3. Admit only intended people in the provider's policy. The staged `deploy/auth0-team-login-policy.js` still requires explicit `app_metadata.aq_workspace_access: true` (or the exact legacy owner exception), `email_verified: true`, and S256 PKCE for the shared ChatGPT client. The old optional AQ Web client setting in that staged artifact is legacy; AQ does not accept its web-login callbacks. Review provider changes before applying; no live Action has been changed here.
 
+### Protected owner review UI
+
+The local application now includes **Settings → Manage members → ChatGPT identity authorization → Link my ChatGPT identity**. Older deployed builds may have the identity-link API but no UI. Local changes do not update production until separately released by the owner.
+
+Opening the dialog reads owner-only `GET /api/members/identity-link-context`: the target `user_id` comes from the current authenticated owner, the issuer comes from the server's MCP configuration, and only that account's existing identity links are shown. Neither is inferred from email or copied from another AQ installation. Enter the intended Auth0 User ID exactly, then choose **Review exact link**. This step makes no write. Check the displayed `{user_id, issuer, subject}`, explicitly confirm authorization, and only then choose **Link reviewed identity**. The UI rechecks the authenticated owner and configured issuer before calling the existing owner-only POST. It never changes roles/grants. Re-enabling an existing disabled identity is explicitly identified in the review.
+
+For an older production build, the supported method remains `POST /api/members/identity-link` with an authenticated native AQ owner bearer session, JSON `{user_id, issuer, subject}`, and the production AQ account ID. **Prepare and review the payload before making that request.** To identify the signed-in production account, use authenticated `GET /api/auth/me`; its role must be `owner`. Obtain the issuer from production `/.well-known/oauth-protected-resource/mcp` (`authorization_servers`) and verify it against the intended Auth0 tenant. Use the exact User ID from the intended verified Auth0 profile for `subject`. Never reuse a local AQ user ID, infer a subject from email, expose bearer tokens, or create public identity-link pages. A bootstrap receipt is historical evidence, not a substitute for verifying the current production session.
+
+
 Suspension/removal, disabled mapping or personal agent disabling blocks the next MCP request even with an unexpired provider token. Human password recovery does not restore a membership, change roles/grants, enable agent access or change OAuth links.
 
 ## Personal ChatGPT setup

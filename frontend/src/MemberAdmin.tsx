@@ -1,3 +1,4 @@
+import IdentityLinkSettings from "./IdentityLinkSettings";
 import EmailDeliveryCard from "./EmailDeliveryCard";
 import { useEffect, useState, useRef } from "react";
 import { api, type Row } from "./api";
@@ -188,6 +189,7 @@ export default function MemberAdmin() {
         </div>
       )}
       <EmailDeliveryCard />
+      <IdentityLinkSettings />
       <h3>Members</h3>
       {members.map((member) => (
         <div className="member-row" key={member.id}>

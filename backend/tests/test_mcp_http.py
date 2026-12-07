@@ -107,6 +107,10 @@ def test_streamable_http_proposal_requires_owner_and_can_be_read_back(
         "list_comments",
         "list_comment_replies",
         "get_comment",
+        "get_github_project",
+        "get_github_task_links",
+        "get_github_pull",
+        "get_github_command",
     }
     assert (
         next(t for t in tools if t["name"] == "propose_changes")["annotations"][

@@ -25,7 +25,7 @@ def readiness():
     try:
         with engine.connect() as conn:
             return (
-                conn.scalar(text("SELECT version_num FROM alembic_version")) == "0008"
+                conn.scalar(text("SELECT version_num FROM alembic_version")) == "0009"
             )
     except Exception:
         return False

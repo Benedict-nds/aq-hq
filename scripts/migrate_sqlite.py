@@ -29,6 +29,7 @@ from app.models import (
     EmailDispatch,
     EmailSendBudget,
     InvitationRequest,
+    GitHubIdentity, GitHubFlow, GitHubRepository, GitHubCommand, GitHubDelivery, GitHubTaskLink, GitHubNotice,
 )
 
 TABLES = [
@@ -49,6 +50,7 @@ TABLES = [
         EmailDispatch,
         EmailSendBudget,
         InvitationRequest,
+    GitHubIdentity, GitHubFlow, GitHubRepository, GitHubCommand, GitHubDelivery, GitHubTaskLink, GitHubNotice,
     )
 ]
 
@@ -76,10 +78,14 @@ def transfer(source, target):
     with source.connect() as src, target.begin() as dst:
         src.execute(text("PRAGMA query_only=ON"))
         dst.execute(text("SELECT pg_advisory_xact_lock(1095848273)"))
-        if dst.scalar(text("SELECT version_num FROM alembic_version")) != "0008":
+        if dst.scalar(text("SELECT version_num FROM alembic_version")) != "0009":
             raise ValueError("Run target migrations first")
-        if src.scalar(text("SELECT version_num FROM alembic_version")) != "0008":
+        if src.scalar(text("SELECT version_num FROM alembic_version")) != "0009":
             raise ValueError("Upgrade the source snapshot first")
+        for model in (GitHubIdentity, GitHubFlow, GitHubRepository, GitHubCommand, GitHubDelivery, GitHubTaskLink, GitHubNotice):
+            table = model.__table__
+            if src.scalar(select(func.count()).select_from(table)) or dst.scalar(select(func.count()).select_from(table)):
+                raise ValueError("GitHub integration data requires a separately reviewed migration; refusing to omit or replay it")
         for table in TABLES:
             if table.name == "workspaces":
                 seeds = list(dst.execute(select(table.c.id)).scalars())

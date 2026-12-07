@@ -6,7 +6,7 @@ Prepared locally only. Do not apply the Blueprint, connect to Neon, import data,
 
 `Dockerfile` builds React/Vite, installs locked Python runtime dependencies and runs as a non-root user. nginx serves the frontend and proxies `/api` to REST at `127.0.0.1:8000` and `/mcp` plus discovery to OAuth MCP at `127.0.0.1:8765`. `deploy/start.py` substitutes Render's `PORT` (default 10000) into nginx's all-interface IPv4 listener, supervises all children and drains on SIGTERM. Keep Render's Docker Command blank to use the image CMD. No startup migrations, table creation or owner creation occur.
 
-Use one **Free Docker web service**, health-check path **`/readyz`**. It checks database connectivity and schema revision `0008`; `/healthz` is liveness only. `render.yaml` has no Render database and no pre-deploy command. Supply Neon `DATABASE_URL` privately; never apply the old paid database Blueprint. Auto-deploy is off. Choose a Render region near the selected Neon region.
+Use one **Free Docker web service**, health-check path **`/readyz`**. It checks database connectivity and schema revision `0009`; `/healthz` is liveness only. `render.yaml` has no Render database and no pre-deploy command. Supply Neon `DATABASE_URL` privately; never apply the old paid database Blueprint. Auto-deploy is off. Choose a Render region near the selected Neon region.
 
 Render Free sleeps after 15 idle minutes, can restart at any time and has no persistent disk, dashboard/SSH shell, one-off jobs or paid pre-deploy feature. Cold starts can delay or time out MCP calls. Store all records in Neon, never local SQLite. Free allowances are not an uptime guarantee; monitor the provider's quotas, do not authorize paid upgrades automatically. SMTP ports 25/465/587 are blocked on Free: use the existing **Brevo HTTPS API**, not SMTP. Brevo sender/account activation and actual delivery must be confirmed separately.
 
@@ -67,7 +67,7 @@ docker run --rm --env-file /private/tmp/aq-migration.env \
   --entrypoint python aq-workspace:render-free -m alembic current
 ```
 
-`current` must show `0008 (head)`. Stop if any command fails. Do not start the hosted service until the selected fresh/import procedure succeeds. Migrations do not create an owner or prove user access.
+`current` must show `0009 (head)`. Stop if any command fails. Do not start the hosted service until the selected fresh/import procedure succeeds. Migrations do not create an owner or prove user access.
 
 ### A. Fresh, empty installation only
 
@@ -97,11 +97,11 @@ cd backend
 cd ..
 ```
 
-2. Keep the original database/backup untouched. If the frozen snapshot is older than `0008`, upgrade a separate copy to head and check foreign keys before import. Do not downgrade or wipe data. Migrate the empty direct Neon target using the commands above; do not create users there.
+2. Keep the original database/backup untouched. If the frozen snapshot is older than `0009`, upgrade a separate copy to head and check foreign keys before import. Do not downgrade or wipe data. Migrate the empty direct Neon target using the commands above; do not create users there.
 3. In `/private/tmp/aq-import.env`, privately set `TARGET_DATABASE_URL` to the same direct Neon target and `SOURCE_SQLITE_PATH=/migration/source.db`, using `deploy/import.env.example`. Set `AQ_SQLITE_SNAPSHOT` below to the absolute path of the frozen, migrated copy; the path itself must contain no credentials.
 
 ```sh
-export AQ_SQLITE_SNAPSHOT='/PRIVATE/PATH/FROZEN_SNAPSHOT_AT_0008.db'
+export AQ_SQLITE_SNAPSHOT='/PRIVATE/PATH/FROZEN_SNAPSHOT_AT_0009.db'
 docker run --rm --env-file /private/tmp/aq-migration.env \
   --env-file /private/tmp/aq-import.env \
   --mount "type=bind,source=$AQ_SQLITE_SNAPSHOT,target=/migration/source.db,readonly" \
@@ -112,7 +112,7 @@ docker run --rm --env-file /private/tmp/aq-migration.env \
   --entrypoint python aq-workspace:render-free -m alembic check
 ```
 
-The import requires source and target at `0008`, refuses nonempty persistent target tables, and performs one PostgreSQL transaction with canonical row-hash verification before commit. It preserves workspace, users/password hashes/verification flags, memberships, project grants, explicit issuer+subject OAuth links, capacity links, comments/replies, proposals, audit history, invitations, mentions, invitation idempotency receipts, delivery metadata and conservative daily budgets. It does not copy human sessions, throttles, reset/verification capabilities or operational connection evidence: users sign in again and request fresh verification/reset links. Reissue pending email links using the hosted application origin. UUIDs and record versions are preserved. Copy errors are sanitized and roll back; there is no overwrite flag.
+The import requires source and target at `0009`, refuses nonempty persistent target tables, and performs one PostgreSQL transaction with canonical row-hash verification before commit. It preserves workspace, users/password hashes/verification flags, memberships, project grants, explicit issuer+subject OAuth links, capacity links, comments/replies, proposals, audit history, invitations, mentions, invitation idempotency receipts, delivery metadata and conservative daily budgets. It does not copy human sessions, throttles, reset/verification capabilities or operational connection evidence: users sign in again and request fresh verification/reset links. Reissue pending email links using the hosted application origin. UUIDs and record versions are preserved. Copy errors are sanitized and roll back; there is no overwrite flag.
 
 Verify copied counts, memberships, both explicit owner identities where present, project versions, pending proposals, cost currencies and representative audit entries before reopening writes. Do not treat the local ChatGPT verification timestamp as hosted verification. If the source is PostgreSQL rather than SQLite, use a separately rehearsed logical backup/restore plan; do not use the SQLite copier.
 
@@ -123,13 +123,15 @@ The hosted public resource and token audience are both **`https://YOUR_HOST.onre
 Before applying external configuration, review these changes:
 
 1. Register/select a dedicated hosted Auth0 API with the exact HTTPS identifier, RS256 and only `aq:agent`. Do not change the existing tunnel API identifier.
-2. Register/select the intended hosted ChatGPT OAuth client. Use authorization-code flow, **S256 PKCE**, and the token-endpoint method matching ChatGPT (the verified local setup uses `client_secret_post`). Authorize only `aq:agent` under **User-Delegated Access** for this client/API pair; leave Client/M2M and Anonymous access unauthorized. Do not select all/future scopes.
+2. Register/select the intended hosted ChatGPT OAuth client. Use authorization-code flow, **S256 PKCE**, and the token-endpoint method matching ChatGPT (the verified local setup uses `client_secret_post`). Authorize only `aq:agent` under **User-Delegated Access** for this client/API pair; reusing the local client does not copy the local API grant to the hosted API. Verify the production API shows 1/1 user-delegated permissions for the intended client before Connect; leave Client/M2M and Anonymous access unauthorized. Do not select all/future scopes.
 3. Review the actually deployed login Action and its exact client IDs/verified-user admission. Preserve explicit provider admission and PKCE. `deploy/auth0-team-login-policy.js` is a staged legacy artifact referencing an obsolete AQ Web client; do not deploy it unchanged or create an AQ web OAuth login. Native AQ sign-in remains email/password. Provider changes need separate review.
 4. In the intended ChatGPT workspace create/select the hosted connection using its public resource. Capture the **exact callback from that actual registration** and allow only that callback in Auth0. Do not assume the local development callback applies. Enter the client secret only in ChatGPT's secure OAuth form, never AQ runtime, frontend, logs or Git.
 5. Use preserved explicit issuer+subject links after import. A different issuer/subject requires explicit owner-reviewed linking, never email matching. Existing membership/grants/agent-enable flags remain authoritative. Only humans with owner role approve/reject proposals in AQ.
 6. Run the real hosted read → pending version-bound proposal → owner approval → exact saved value/version read-back, then restart and read again to prove Neon persistence. Discovery, health, synthetic tokens and the successful local tunnel test are not hosted acceptance.
 
 The local Google-identity workflow was verified on 26 November 2026; see [its receipt](oauth-connection-diagnosis.md). It is not proof of this new resource/client deployment.
+
+The existing hosted `https://aq-hq.onrender.com/mcp` registration subsequently passed its own read → proposal → human owner approval → versioned read-back on **30 November 2026**. AQ recorded end-to-end verification at **22:55 UTC** (UI minute precision). See [the separate hosted receipt and grant diagnosis](oauth-connection-diagnosis.md#final-hosted-verification-receipt--30-november-2026). This is historical evidence for that deployment/identity binding, not proof for other environments or identities.
 
 ## Render settings and rollback
 
@@ -146,3 +148,7 @@ Before upgrades retain an encrypted logical backup and the last working image di
 - [Neon direct versus pooled connections](https://neon.com/docs/connect/connection-pooling)
 - [Neon TLS and channel binding](https://neon.com/docs/connect/connect-securely)
 - [OpenAI MCP authentication](https://developers.openai.com/plugins/build/auth)
+
+### Optional GitHub App
+
+The local GitHub integration release requires additive migration **0009** before readiness passes. See [GitHub App deployment settings and setup](github.md) for exact implemented callback/webhook paths, minimum permissions, private Render variables, identity confirmation, durable issue delivery and Render Free sleep limitations. Native AQ login and Auth0 MCP configuration stay unchanged. The data copier refuses nonempty GitHub integration tables until an explicit migration/reconciliation plan is reviewed.

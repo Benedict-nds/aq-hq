@@ -220,3 +220,5 @@ Tasks support one level of real subtasks, owner-managed attachment/detachment, m
 ### Personal password settings
 
 All active roles can use **Settings → Account → Change password**. Native password-setting flows share an 8–128 character policy with spaces allowed and no composition requirements. Show/Hide controls support password managers. Changing a password revokes all human sessions and requires sign-in again, without changing MCP OAuth links or workspace permissions. Existing passwords remain valid; no migration is required. See [native account documentation](docs/native-auth.md#passwords-and-personal-account-settings).
+
+GitHub App integration: see [setup, permissions, implemented routes and limitations](docs/github.md). Optional and disabled by default; no live GitHub resources are created by the application setup.

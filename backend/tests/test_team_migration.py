@@ -136,7 +136,7 @@ def test_postgres_copy_preserves_membership_identity_comments_and_seed(tmp_path)
                         "CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)"
                     )
                 )
-                connection.execute(text("INSERT INTO alembic_version VALUES ('0008')"))
+                connection.execute(text("INSERT INTO alembic_version VALUES ('0009')"))
         with Session(source) as db:
             db.add(Workspace(id="workspace", name="Preserved workspace"))
             user = User(

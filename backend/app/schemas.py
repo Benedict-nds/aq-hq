@@ -133,7 +133,15 @@ SCHEMAS = {
 
 class Operation(Strict):
     kind: Literal[
-        "projects", "team", "tasks", "scopes", "costing", "milestones", "comments"
+        "projects",
+        "team",
+        "tasks",
+        "scopes",
+        "costing",
+        "milestones",
+        "comments",
+        "github_issue",
+        "github_link",
     ]
     action: Literal["create", "update", "delete"]
     record_id: str | None = None
@@ -143,6 +151,8 @@ class Operation(Strict):
 
     @model_validator(mode="after")
     def update_version(self):
+        if self.kind.startswith("github_") and self.action != "create":
+            raise ValueError("GitHub operations support create only")
         if self.action == "delete" and self.kind not in ("comments", "tasks"):
             raise ValueError("Only comments and tasks support deletion")
         if self.action in ("update", "delete") and (
@@ -164,6 +174,15 @@ class ProposalInput(Strict):
         str, StringConstraints(strip_whitespace=True, min_length=10, max_length=4000)
     ]
     operations: list[Operation] = Field(min_length=1, max_length=30)
+
+    @model_validator(mode="after")
+    def github_single(self):
+        if (
+            any(op.kind.startswith("github_") for op in self.operations)
+            and len(self.operations) != 1
+        ):
+            raise ValueError("Submit GitHub operations in separate proposals")
+        return self
 
 
 class UpdateInput(Strict):

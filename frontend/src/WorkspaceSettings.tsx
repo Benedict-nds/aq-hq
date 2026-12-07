@@ -1,3 +1,4 @@
+import { GitHubSettings } from "./GitHubIntegration";
 import AccountSettings from "./AccountSettings";
 import MemberAdmin from "./MemberAdmin";
 import { useEffect, useState } from "react";
@@ -300,6 +301,7 @@ export default function WorkspaceSettings({
           </section>
         </div>
       )}
+      <GitHubSettings />
       {isOwner && managing && <MemberAdmin />}
     </div>
   );
