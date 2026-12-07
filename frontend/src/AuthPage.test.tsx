@@ -198,3 +198,18 @@ test.each([
   expect(await screen.findByRole("status")).toHaveTextContent("saved");
   expect(JSON.parse(fetcher.mock.calls[1][1].body).password).toBe("seven778");
 });
+
+test("an invalid password-link response has an explicit explanation", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ valid: false, purpose: "reset" })),
+  );
+  render(<AuthPage route="#reset=synthetic-invalid" {...props} />);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "expired or is invalid",
+  );
+  expect(screen.queryByLabelText("New password")).toBeNull();
+  expect(
+    screen.getByRole("link", { name: "Request a new password link" }),
+  ).toHaveAttribute("href", "#forgot");
+});

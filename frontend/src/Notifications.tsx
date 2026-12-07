@@ -1,3 +1,4 @@
+import Disclosure from "./Disclosure";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 type Notice = {
@@ -34,12 +35,16 @@ export default function Notifications({
     void refresh();
   }, []);
   return (
-    <details className="panel mention-inbox">
-      <summary>
-        Mention notifications{" "}
-        {items.filter((i) => !i.read).length > 0 &&
-          `(${items.filter((i) => !i.read).length} unread)`}
-      </summary>
+    <Disclosure
+      className="panel mention-inbox"
+      title={
+        <>
+          Mention notifications{" "}
+          {items.filter((i) => !i.read).length > 0 &&
+            `(${items.filter((i) => !i.read).length} unread)`}
+        </>
+      }
+    >
       <button
         className="text-btn"
         disabled={busy}
@@ -52,7 +57,7 @@ export default function Notifications({
           {error}
         </p>
       )}
-      {!items.length && <p className="muted">No mentions yet.</p>}
+      {!items.length && <p className="inline-empty">No mentions yet.</p>}
       {items.map((i) => (
         <article key={i.id} className="comment">
           <strong>{i.comment.author}</strong>
@@ -88,6 +93,6 @@ export default function Notifications({
           )}
         </article>
       ))}
-    </details>
+    </Disclosure>
   );
 }

@@ -1,4 +1,5 @@
-import { Github, ChevronDown, Link2, Plus, RefreshCw } from "lucide-react";
+import Disclosure from "./Disclosure";
+import { Github, Link2, Plus, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type Row } from "./api";
 
@@ -482,18 +483,15 @@ export function GitHubProject({
         </article>
       ))}
       {owner && (
-        <details className="github-connect">
-          <summary>
-            <span>
+        <Disclosure
+          className="github-connect"
+          title={
+            <>
               <Plus size={18} aria-hidden="true" />
               Link a selected repository
-            </span>
-            <ChevronDown
-              size={18}
-              className="github-connect-chevron"
-              aria-hidden="true"
-            />
-          </summary>
+            </>
+          }
+        >
           <div className="github-form github-connect-form">
             <p className="muted">
               Choose an App installation, then a repository available to your
@@ -596,11 +594,10 @@ export function GitHubProject({
               </button>
             </div>
           </div>
-        </details>
+        </Disclosure>
       )}
       {canWrite && repos.length > 0 && (
-        <details>
-          <summary>Create GitHub issue</summary>
+        <Disclosure title="Create GitHub issue">
           <form
             className="github-form"
             onSubmit={(e) => {
@@ -696,6 +693,7 @@ export function GitHubProject({
               . Creates an issue and links it to the selected AQ task.
             </p>
             <button
+              className="primary"
               disabled={
                 busy || !!command || !destination || !taskId || !title.trim()
               }
@@ -747,7 +745,7 @@ export function GitHubProject({
               )}
             </div>
           )}
-        </details>
+        </Disclosure>
       )}
     </section>
   );
@@ -876,7 +874,9 @@ export function GitHubTask({
               onChange={(e) => setNumber(e.target.value)}
             />
           </label>
-          <button disabled={busy}>Link to this task</button>
+          <button className="primary" disabled={busy}>
+            Link to this task
+          </button>
         </form>
       )}
     </section>
@@ -915,19 +915,23 @@ export function GitHubNotifications({
     void load();
   }, []);
   return (
-    <details className="panel mention-inbox">
-      <summary>
-        GitHub notifications{" "}
-        {items.some((i) => !i.read)
-          ? `(${items.filter((i) => !i.read).length} unread)`
-          : ""}
-      </summary>
+    <Disclosure
+      className="panel mention-inbox"
+      title={
+        <>
+          GitHub notifications{" "}
+          {items.some((i) => !i.read)
+            ? `(${items.filter((i) => !i.read).length} unread)`
+            : ""}
+        </>
+      }
+    >
       <button className="text-btn" disabled={busy} onClick={() => void load()}>
         Refresh GitHub notifications
       </button>
       {error && <p role="alert">{error}</p>}
       {!items.length && (
-        <p className="muted">No accessible GitHub notifications.</p>
+        <p className="inline-empty">No accessible GitHub notifications.</p>
       )}
       {items.map((i) => (
         <article className="comment" key={i.id}>
@@ -964,7 +968,7 @@ export function GitHubNotifications({
           </div>
         </article>
       ))}
-    </details>
+    </Disclosure>
   );
 }
 

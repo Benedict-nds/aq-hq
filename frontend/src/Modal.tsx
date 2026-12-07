@@ -24,15 +24,31 @@ export default function Modal({
     const previous = document.activeElement as HTMLElement | null;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    const hiddenByDisclosure = (node: HTMLElement) => {
+      for (
+        let parent = node.parentElement;
+        parent;
+        parent = parent.parentElement
+      ) {
+        if (
+          parent instanceof HTMLDetailsElement &&
+          !parent.open &&
+          !(node.tagName === "SUMMARY" && node.parentElement === parent)
+        )
+          return true;
+      }
+      return false;
+    };
     const nodes = () =>
       Array.from(
         ref.current?.querySelectorAll<HTMLElement>(
-          'button:not(:disabled),input:not(:disabled):not([type="hidden"]),select:not(:disabled),textarea:not(:disabled),a[href],[tabindex="0"]',
+          'button:not(:disabled),input:not(:disabled):not([type="hidden"]),select:not(:disabled),textarea:not(:disabled),a[href],summary,[tabindex="0"]',
         ) || [],
       ).filter(
         (node) =>
           !node.closest('[hidden],[inert],[aria-hidden="true"]') &&
-          node.tabIndex >= 0,
+          node.tabIndex >= 0 &&
+          !hiddenByDisclosure(node),
       );
     const focusFirst = () => {
       (nodes()[0] || ref.current)?.focus();

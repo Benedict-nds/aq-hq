@@ -86,7 +86,11 @@ export default function MemberAdmin() {
           {error}
         </p>
       )}
-      <p role="status">{notice}</p>
+      {notice && (
+        <p className="inline-notice" role="status">
+          {notice}
+        </p>
+      )}
       <form
         className="comment-composer"
         onSubmit={(e) => {
@@ -194,7 +198,7 @@ export default function MemberAdmin() {
       {members.map((member) => (
         <div className="member-row" key={member.id}>
           <strong>{member.email}</strong>
-          <span>
+          <span className={`badge ${member.status}`}>
             {member.role} · {member.status}
           </span>
           <button

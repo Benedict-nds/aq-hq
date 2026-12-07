@@ -1,3 +1,4 @@
+import { MessageSquare, Reply, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 export type Comment = {
@@ -259,19 +260,40 @@ export function CommentsThread({
     return (
       <article
         key={c.id}
-        className={reply ? "comment comment-reply" : "comment"}
+        className={`comment${reply ? " comment-reply" : ""}${c.deleted_at ? " comment-deleted" : ""}`}
         aria-label={`Comment by ${c.author}`}
       >
         <div className="comment-meta">
-          <strong>{c.author}</strong>
-          {c.initiating_member && <span>for {c.initiating_member}</span>}
-          <time dateTime={c.created_at}>
-            {new Date(c.created_at).toLocaleString()}
-          </time>
-          {c.edited_at && <span>Edited</span>}
+          <span className="comment-avatar" aria-hidden="true">
+            {c.author === "AQ Agent" ? (
+              <MessageSquare size={16} />
+            ) : (
+              c.author.slice(0, 1).toUpperCase()
+            )}
+          </span>
+          <div className="comment-identity">
+            <strong>{c.author}</strong>
+            <div className="comment-timestamps">
+              {c.initiating_member && <span>for {c.initiating_member}</span>}
+              <time dateTime={c.created_at}>
+                {new Date(c.created_at).toLocaleString(undefined, {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })}
+              </time>
+              {c.edited_at && <span className="comment-edited">Edited</span>}
+            </div>
+          </div>
         </div>
         <p className="comment-content">
-          {c.deleted_at ? "Comment deleted" : c.content}
+          {c.deleted_at ? (
+            <>
+              <Trash2 size={14} aria-hidden="true" />
+              Comment deleted
+            </>
+          ) : (
+            c.content
+          )}
         </p>
         <div className="comment-actions">
           {canWrite && !reply && (
@@ -280,6 +302,7 @@ export function CommentsThread({
               disabled={busy || loading}
               onClick={() => start(c, "reply")}
             >
+              <Reply size={14} aria-hidden="true" />
               Reply
             </button>
           )}
@@ -289,6 +312,7 @@ export function CommentsThread({
               disabled={busy || loading}
               onClick={() => start(c, "edit")}
             >
+              <Pencil size={14} aria-hidden="true" />
               Edit comment
             </button>
           )}
@@ -298,6 +322,7 @@ export function CommentsThread({
               disabled={busy || loading}
               onClick={() => start(c, "delete")}
             >
+              <Trash2 size={14} aria-hidden="true" />
               Delete comment
             </button>
           )}
@@ -362,7 +387,10 @@ export function CommentsThread({
   }
   return (
     <section className="comments-thread" aria-label="Comments">
-      <h3>Comments</h3>
+      <div className="section-heading">
+        <h3>Comments</h3>
+        <MessageSquare size={18} aria-hidden="true" />
+      </div>
       {canWrite && (
         <form
           className="comment-composer"
@@ -404,10 +432,14 @@ export function CommentsThread({
           </button>
         </div>
       )}
-      <p role="status">{notice}</p>
+      {notice && (
+        <p className="inline-notice" role="status">
+          {notice}
+        </p>
+      )}
       {loading && <p role="status">Loading comments…</p>}
       {!loading && !error && !page.items.length && (
-        <p className="muted">No comments yet. Start the conversation.</p>
+        <p className="inline-empty">No comments yet. Start the conversation.</p>
       )}
       {page.items.map((c) => render(c))}
       {page.next_cursor && (

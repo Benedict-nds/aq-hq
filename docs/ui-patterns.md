@@ -1,0 +1,11 @@
+# Workspace UI consistency
+
+Use existing tokens in `frontend/src/styles.css` for color, typography, spacing, card borders, rounded controls and semantic states. Primary actions use `.primary`, alternatives `.secondary`, contextual actions `.text-btn`, and icon-only controls `.icon-btn` with an accessible label. Never add an unstyled browser button. Sidebar/table/card controls have their own explicit variants. Keep warning/error colors distinct from the green brand.
+
+Use `Disclosure` for expandable sections and `Modal` for dialogs. These share AQ's borders, padding, type scale and focus treatment. Keep native disclosure keyboard behavior. Modal focus trapping includes summary headers, excludes collapsed controls, supports Escape, and restores trigger focus. Keep comparison contents complete and scrollable rather than hiding fields to fit.
+
+Use shared compact metadata for authors, dates and edited labels. Comment tombstones remain muted with replies retained underneath; do not remove deleted parents or hide surviving replies. Error, empty, loading, pending and success states must use the same type scale and spacing as their surrounding section. Long identities wrap on mobile. Tables can scroll inside their labelled region; the page and modal should not overflow sideways.
+
+The consistency pass covered all ten workspace routes, create editors, record details, project/task comments, subtask controls, approval comparisons, activity expansion, member administration, account-password dialogs, GitHub linking, and login/invitation/reset screens. Isolated browser checks used synthetic API responses at desktop (1440), tablet (768) and mobile (390) widths, including populated/empty states, errors/loading and owner/member/viewer views. These checks do not verify external-provider screens or real authentication, email delivery, or GitHub synchronization. No live data or account settings are changed by visual checks.
+
+Run `npm test` and `npm run build` from `frontend`. Regression coverage includes the control-style contract, native disclosures, modal focus/Escape behavior, tombstones and retained replies, existing record forms and role boundaries. Future screens should reuse these patterns and receive the same desktop/mobile review.

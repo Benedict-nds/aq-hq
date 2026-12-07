@@ -623,10 +623,7 @@ function Editor({
                     </button>
                   </div>
                 ))}
-                <small>
-                  Totals are calculated by the server using decimal arithmetic.
-                  Tax is excluded from this version.
-                </small>
+                <small>Totals update when you save. Tax is not included.</small>
               </div>
               {field("notes", "Assumptions and notes", "textarea")}
             </>
@@ -1076,7 +1073,7 @@ export default function App() {
             .map((n) => (
               <button
                 key={n.id}
-                className={page === n.id ? "selected" : ""}
+                className={page === n.id ? "nav-item selected" : "nav-item"}
                 aria-current={page === n.id ? "page" : undefined}
                 onClick={() => go(n.id as Page)}
               >
@@ -1088,7 +1085,7 @@ export default function App() {
         <span className="nav-label">OPERATIONS</span>
         <nav aria-label="Operations">
           <button
-            className={page === "approvals" ? "selected" : ""}
+            className={page === "approvals" ? "nav-item selected" : "nav-item"}
             aria-current={page === "approvals" ? "page" : undefined}
             onClick={() => go("approvals")}
           >
@@ -1098,7 +1095,7 @@ export default function App() {
           </button>
           {isOwner && (
             <button
-              className={page === "activity" ? "selected" : ""}
+              className={page === "activity" ? "nav-item selected" : "nav-item"}
               aria-current={page === "activity" ? "page" : undefined}
               onClick={() => go("activity")}
             >
@@ -1107,7 +1104,7 @@ export default function App() {
             </button>
           )}
           <button
-            className={page === "settings" ? "selected" : ""}
+            className={page === "settings" ? "nav-item selected" : "nav-item"}
             aria-current={page === "settings" ? "page" : undefined}
             onClick={() => go("settings")}
           >
@@ -1116,7 +1113,7 @@ export default function App() {
           </button>
         </nav>
         <div className="sidebar-bottom">
-          <button onClick={logout}>
+          <button className="sidebar-sign-out" onClick={logout}>
             <LogOut size={18} />
             Sign out
           </button>
@@ -1672,7 +1669,17 @@ export default function App() {
                             <strong>{a.action.replaceAll(".", " · ")}</strong>
                             <small>{a.actor}</small>
                           </div>
-                          <time>{new Date(a.created_at).toLocaleString()}</time>
+                          <time dateTime={a.created_at}>
+                            {new Date(a.created_at).toLocaleString(undefined, {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            })}
+                          </time>
+                          <ChevronDown
+                            size={16}
+                            className="activity-chevron"
+                            aria-hidden="true"
+                          />
                         </summary>
                         <pre>{JSON.stringify(a.detail, null, 2)}</pre>
                       </details>
