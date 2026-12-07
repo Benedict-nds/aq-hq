@@ -32,7 +32,15 @@ afterEach(() => {
 function reply(data: WorkspaceSettingsData) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => Response.json(data)),
+    vi.fn(async (url: string) =>
+      Response.json(
+        url === "/api/github/settings"
+          ? { configured: false, owner: false, identity: null }
+          : url === "/api/github/identity/pending"
+            ? []
+            : data,
+      ),
+    ),
   );
 }
 
@@ -115,12 +123,22 @@ test("shows honest loading/error states and retries the supported status endpoin
     .fn()
     .mockRejectedValueOnce(new Error("Temporarily unavailable"))
     .mockResolvedValueOnce(Response.json(base));
-  vi.stubGlobal("fetch", fetcher);
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    url.startsWith("/api/github/")
+      ? Promise.resolve(
+          Response.json(
+            url.endsWith("pending")
+              ? []
+              : { configured: false, owner: false, identity: null },
+          ),
+        )
+      : fetcher(url, init),
+  );
   const user = userEvent.setup();
   render(<WorkspaceSettings />);
-  expect(screen.getByRole("status")).toHaveTextContent(
-    "Loading workspace settings",
-  );
+  expect(
+    screen.getByText("Loading workspace settings…").closest("[role=status]"),
+  ).toBeVisible();
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Settings are unavailable",
   );

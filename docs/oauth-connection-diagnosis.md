@@ -104,3 +104,38 @@ The exact linked subject was subsequently looked up in the intended Auth0 tenant
 - Temporary identity-review HTML/JS and their focused tests were archived privately under `.venv/aq-backups/identity-review-completed-20261126/` and removed from the public frontend. No credential or token was copied into the archive.
 
 The implemented fix was the reviewed user-delegated Auth0 `aq:agent` grant and the explicitly owner-approved issuer/subject link. Sanitized rejection diagnostics remain available. No authentication checks were relaxed, no roles or project grants changed, no agent approval authority was added, and no duplicate registration, push, hosting deployment or purchase occurred.
+
+## Hosted production diagnosis — 30 November 2026
+
+Target: `https://aq-hq.onrender.com/mcp`; existing registration `plugin_asdk_app_6b0df748e954819199a3df68896c2343`. This is separate from the previously verified local tunnel registration.
+
+Auth0 log at **2026-11-30 22:25:53.164 UTC**, type `f` (Failed Login), identifies the existing AetherQore ChatGPT client `RHFgLq00Ny9x3rM3b9m7cJ1IAdNjq7FO` as not authorized for the resource server `https://aq-hq.onrender.com/mcp`. The API dashboard confirms per-app authorization and **0/1 user-delegated permissions** for this client/API pair. Reusing a client does not copy its grant from the local tunnel API to a new production API.
+
+Sanitized request checks from that failed event: authorization-code flow; exact stable callback `https://chatgpt.com/connector_platform_oauth_redirect`; scope includes `aq:agent`; S256 PKCE; resource equals the production API identifier. No state, authorization code, challenge, token, cookie or client secret is retained here. Production protected-resource metadata returns the exact hosted resource, configured Auth0 issuer and `aq:agent`. The issuer discovery advertises the expected `/authorize`, `/oauth/token`, JWKS, S256 and `client_secret_post` support.
+
+The evidenced blocker is **authorization at Auth0**, before a successful token exchange or authenticated MCP initialization. It is not evidence of AQ rejecting a bearer token, a broken identity link, a Render sleep outage or a platform outage. Missing-credential 401 discovery probes are expected and must not be classified as invalid bearer tokens.
+
+The owner approved the smallest correction: on the existing production API, authorize **User-Delegated Access** for this one client with only **`aq:agent`**. Preserve unauthorized Client/M2M and Anonymous access, keep “Always grant all permissions” off, preserve the local API grant, and do not change issuer/subject mappings. The owner saved the approved grant manually after browser automation proved unreliable. The saved dashboard state was independently checked: **1/1 user-delegated**, **0/1 Client**, **0/1 Anonymous**, and **Always grant all permissions off**. One controlled Connect attempt was then requested on the existing production registration using the already-linked Google identity. The owner reported successful connection, and the existing production plugin page offered Try in chat. This alone does not establish hosted acceptance. One disposable project, `AQ hosted MCP verification project`, was saved through the production native-owner UI with description `Disposable production OAuth verification baseline.` Browser control then failed; the owner was given one production-only prompt to perform a real get_record read and submit one description-only proposal using request key `aq-hosted-oauth-verification-20261130`. The completed owner approval and versioned read-back are recorded below.
+
+No code fix or deployment is required by this evidence. A successful grant or discovery response alone is not hosted verification. The actual hosted acceptance receipt and diagnostic limits are recorded below.
+
+### Final hosted verification receipt — 30 November 2026
+
+The existing production registration completed the actual hosted workflow after the approved per-app user-delegated grant was saved:
+
+- Project: `AQ hosted MCP verification project`, ID `1d1e986a-dcca-48e7-843c-f1f9720c18ba`.
+- Real production MCP `get_record` read: version **1**, description `Disposable production OAuth verification baseline.`
+- Exactly one pending description-only proposal reported: `249525db-4a5e-4fb0-b2c6-aea1c6752424`, request key `aq-hosted-oauth-verification-20261130`, expected version **1**.
+- The human owner reviewed and approved it personally in AQ. The agent did not approve a proposal.
+- Fresh production MCP `get_record` read-back: version **2**, description `Disposable production OAuth verification baseline. [Hosted OAuth verification 2026-11-30]`. ChatGPT reported the saved update time as **22:52:41 UTC**.
+- Independent production AQ Settings observation: **Verified**, configuration **Ready**, identity **Mapped**; last authenticated MCP request and last successful end-to-end verification both displayed **30 November 2026, 22:55 UTC** (UI minute precision).
+
+This receipt applies to the hosted HTTPS resource, the existing production registration and the already-linked Google identity. It is distinct from the local tunnel verification. No duplicate app/API/tunnel/identity was created; no membership, project grant, issuer/subject link, local registration or native credential was changed. The disposable project remains as an audit/verification fixture. No additional proposal was requested during read-back.
+
+No application code change or publication is required for this connection fix. Diagnosis and production setup documentation were updated locally; nothing was pushed or deployed.
+
+### Diagnostic limits and expected probes
+
+The root cause is evidenced by the exact Auth0 failed event and the matching missing per-app grant, followed by successful hosted acceptance after that grant alone was corrected. Raw Render/AQ historical logs and the deployed Action source were not independently retrieved during this focused run; no claims about their contents are made. The successful real flow establishes effective authorization, token exchange, token validation, mapped-record access and proposal execution, rather than relying on synthetic tokens or discovery alone. No Action, callback, PKCE policy, token verifier or client secret was changed.
+
+One intentional unauthenticated `GET /mcp` probe at **22:38:35 UTC** returned **401** with the correct HTTPS protected-resource metadata challenge; request ID `4d8c8d6cfac7420385fa8239b8af8b30`. It was a missing-credentials discovery probe, not the 22:25 Auth0 failure and not evidence of a rejected bearer token. Do not use it to infer an invalid signature, audience or identity.

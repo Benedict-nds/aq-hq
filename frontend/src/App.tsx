@@ -1,3 +1,9 @@
+import {
+  GitHubProject,
+  GitHubTask,
+  GitHubNotifications,
+  GitHubProposalDelivery,
+} from "./GitHubIntegration";
 import Modal from "./Modal";
 import TaskHierarchy from "./TaskHierarchy";
 import { leafTasks, groupedTasks } from "./taskTree";
@@ -1695,6 +1701,13 @@ export default function App() {
                     .catch((e) => setError(e.message))
                 }
               />
+              <GitHubNotifications
+                onOpen={(kind, id) =>
+                  void api<Row>(`/records/${kind}/${id}`)
+                    .then(setDetail)
+                    .catch((e) => setError(e.message))
+                }
+              />
             </>
           )}
         </div>
@@ -1862,6 +1875,22 @@ export default function App() {
                 }}
               />
             )}
+            {detail.kind === "projects" && (
+              <GitHubProject
+                key={detail.id}
+                projectId={detail.id}
+                tasks={store.tasks}
+                owner={isOwner}
+                canWrite={account?.role !== "viewer"}
+              />
+            )}
+            {detail.kind === "tasks" && (
+              <GitHubTask
+                key={detail.id}
+                task={detail}
+                canWrite={account?.role !== "viewer"}
+              />
+            )}
             {(detail.kind === "projects" || detail.kind === "tasks") && (
               <CommentsThread
                 key={`${detail.kind}:${detail.id}`}
@@ -1882,6 +1911,14 @@ export default function App() {
               All operations apply together. Stale versions or invalid records
               prevent the whole proposal from being applied.
             </p>
+            {proposal.operations.some((op) => op.kind === "github_issue") && (
+              <p className="callout">
+                Approval queues an issue request for delivery. It does not
+                confirm GitHub has created the issue. Check the command receipt
+                for the result.
+              </p>
+            )}
+            <GitHubProposalDelivery result={proposal.result} />
             {proposal.operations.map((op, i) => {
               const before =
                 op.kind === "comments"
@@ -1897,7 +1934,11 @@ export default function App() {
                         : "Update"}{" "}
                     {op.kind === "comments"
                       ? "comment"
-                      : singular[op.kind as Kind]}{" "}
+                      : op.kind === "github_issue"
+                        ? "GitHub issue request"
+                        : op.kind === "github_link"
+                          ? "GitHub task link"
+                          : singular[op.kind as Kind]}{" "}
                     <span>{op.data.title || op.data.name}</span>
                   </h3>
                   {op.expected_version && (

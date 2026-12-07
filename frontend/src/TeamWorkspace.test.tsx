@@ -59,6 +59,12 @@ test("owner creates a real copy-link invitation without claiming email delivery"
 test("member sees only personal connection controls and honest disabled historical evidence", async () => {
   const user = userEvent.setup();
   const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.startsWith("/api/github/"))
+      return Response.json(
+        url.endsWith("pending")
+          ? []
+          : { configured: false, owner: false, identity: null },
+      );
     if (init?.method === "POST") return Response.json({ enabled: true });
     return Response.json({
       workspace: {

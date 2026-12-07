@@ -327,3 +327,106 @@ class InvitationRequest(Base):
     key_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     fingerprint: Mapped[str] = mapped_column(String(64))
     invitation_id: Mapped[str] = mapped_column(ForeignKey("invitations.id"))
+
+
+class GitHubIdentity(Base):
+    __tablename__ = "github_identities"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    github_id: Mapped[str] = mapped_column(String(40), unique=True)
+    login: Mapped[str] = mapped_column(String(100))
+    token: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[int] = mapped_column(Integer)
+
+
+class GitHubFlow(Base):
+    __tablename__ = "github_flows"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    session_id: Mapped[str] = mapped_column(String(64))
+    verifier: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[int] = mapped_column(Integer)
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    used: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class GitHubRepository(Base):
+    __tablename__ = "github_repositories"
+    __table_args__ = (
+        UniqueConstraint(
+            "project_id", "repository_id", name="uq_github_project_repository"
+        ),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    project_id: Mapped[str] = mapped_column(ForeignKey("records.id"), index=True)
+    installation_id: Mapped[str] = mapped_column(String(40))
+    repository_id: Mapped[str] = mapped_column(String(40), index=True)
+    full_name: Mapped[str] = mapped_column(String(250))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    cache: Mapped[dict] = mapped_column(JSON, default=dict)
+    sync_due: Mapped[int] = mapped_column(Integer, default=0)
+    dirty_version: Mapped[int] = mapped_column(Integer, default=1)
+    synced_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    error: Mapped[str | None] = mapped_column(String(80), nullable=True)
+
+
+class GitHubDelivery(Base):
+    __tablename__ = "github_deliveries"
+    id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    event: Mapped[str] = mapped_column(String(60))
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class GitHubTaskLink(Base):
+    __tablename__ = "github_task_links"
+    __table_args__ = (
+        UniqueConstraint(
+            "task_id",
+            "repository_link_id",
+            "kind",
+            "number",
+            name="uq_github_task_target",
+        ),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    task_id: Mapped[str] = mapped_column(ForeignKey("records.id"), index=True)
+    repository_link_id: Mapped[str] = mapped_column(
+        ForeignKey("github_repositories.id")
+    )
+    kind: Mapped[str] = mapped_column(String(10))
+    number: Mapped[int] = mapped_column(Integer)
+
+
+class GitHubCommand(Base):
+    __tablename__ = "github_commands"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    request_key: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    agent_identity: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    repository_link_id: Mapped[str] = mapped_column(
+        ForeignKey("github_repositories.id")
+    )
+    task_id: Mapped[str] = mapped_column(ForeignKey("records.id"))
+    payload: Mapped[dict] = mapped_column(JSON)
+    state: Mapped[str] = mapped_column(String(20), default="queued", index=True)
+    result: Mapped[dict] = mapped_column(JSON, default=dict)
+    retry_at: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class GitHubNotice(Base):
+    __tablename__ = "github_notices"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    repository_link_id: Mapped[str] = mapped_column(
+        ForeignKey("github_repositories.id")
+    )
+    kind: Mapped[str] = mapped_column(String(40))
+    title: Mapped[str] = mapped_column(String(300))
+    number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    read_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )

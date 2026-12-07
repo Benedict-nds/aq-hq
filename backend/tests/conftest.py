@@ -12,6 +12,8 @@ os.environ["OWNER_PASSWORD"] = "test-owner-password"
 os.environ["OWNER_EMAIL"] = "owner@example.com"
 os.environ["ENVIRONMENT"] = "test"
 os.environ["MAIL_PROVIDER"] = "none"
+# Integration tests must never start a live provider worker from private .env settings.
+os.environ["GITHUB_ENABLED"] = "false"
 os.environ["ALLOWED_HOSTS"] = "localhost,127.0.0.1,testserver"
 os.environ["CORS_ORIGINS"] = "http://localhost:5173"
 os.environ["API_URL"] = "http://127.0.0.1:8000"

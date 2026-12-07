@@ -223,6 +223,14 @@ def delete_task(db, op, actor, identity):
 def mutate(db, op: Operation, actor, principal=None):
     lock_workspace(db)
     identity = principal or actor
+    if op.kind.startswith("github_"):
+        from . import github_service as github
+
+        return (
+            github.enqueue(db, op.data, identity)
+            if op.kind == "github_issue"
+            else github.link_task(db, op.data, identity)
+        )
     if op.kind != "comments" and op.action != "delete":
         # Normalize defaults before comparing the member's permitted task fields.
         normalized = SCHEMAS[op.kind].model_validate(op.data).model_dump(mode="json")
@@ -321,7 +329,15 @@ def propose(db, payload: ProposalInput, identity="agent"):
         return proposal_public(existing, db)
     # Validate shapes now; references and versions are checked again when approved.
     for op in payload.operations:
-        if op.kind == "comments":
+        if op.kind.startswith("github_"):
+            from . import github_service as github
+
+            (
+                github.validate_issue
+                if op.kind == "github_issue"
+                else github.validate_link
+            )(db, op.data, identity)
+        elif op.kind == "comments":
             from . import comments
 
             comments.validate(db, op, identity)
@@ -374,6 +390,8 @@ def decide(db, proposal_id, decision, actor):
     )
     if not proposal:
         fail("Proposal not found", 404)
+    if not visible_proposal(db, proposal, actor):
+        fail("Proposal not found", 404)
     if proposal.status != "pending":
         if proposal.status == decision:
             return proposal_public(proposal, db)
@@ -384,6 +402,10 @@ def decide(db, proposal_id, decision, actor):
         )
         for value in proposal.operations:
             operation = Operation.model_validate(value)
+            if operation.kind.startswith("github_"):
+                from .github_service import repository
+
+                repository(db, operation.data["repository_link_id"], actor, True)
             if operation.kind == "tasks" and operation.hierarchy_versions is not None:
                 if hierarchy_versions(db, operation) != operation.hierarchy_versions:
                     fail(
@@ -479,12 +501,23 @@ def context_owner(db):
 
 def visible_proposal(db, p, identity):
     member = access.membership(db, identity)
+    for operation in p.operations:
+        if operation["kind"].startswith("github_"):
+            from .github_service import repository
+            from .github_client import ProviderError
+
+            try:
+                repository(db, operation["data"]["repository_link_id"], identity)
+            except (HTTPException, ProviderError):
+                return False
     if member.role == "owner":
         return True
     if p.initiating_user_id != member.user_id:
         return False
     for op in p.operations:
         try:
+            if op["kind"].startswith("github_"):
+                continue
             if op["kind"] == "comments":
                 access.read(
                     db, op["data"]["record_kind"], op["data"]["record_id"], identity

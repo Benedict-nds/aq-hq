@@ -51,7 +51,9 @@ class MemberInput(Strict):
 class LinkInput(Strict):
     user_id: str
     issuer: str
-    subject: Annotated[str, StringConstraints(min_length=1, max_length=255)]
+    subject: Annotated[
+        str, StringConstraints(min_length=1, max_length=255, pattern=r"^[^\s\x00]+$")
+    ]
 
 
 class CapacityInput(Strict):
@@ -184,6 +186,32 @@ def invitation_cancel(invitation_id: str, identity=Depends(owner), db=Depends(ge
     services.audit(db, identity, "invitation.cancelled", invitation.id, {})
     db.commit()
     return {"status": "cancelled"}
+
+
+@router.get("/api/members/identity-link-context")
+def identity_link_context(identity=Depends(owner), db=Depends(get_db)):
+    """Owner's current authenticated account, not an email-based account lookup."""
+    from .mcp.http import HttpSettings
+
+    access.require_owner(db, identity)
+    member = access.membership(db, identity)
+    return {
+        "user_id": member.user_id,
+        "role": member.role,
+        "workspace_id": member.workspace_id,
+        "issuer": HttpSettings().oauth_issuer or None,
+        "identities": [
+            {
+                "id": item.id,
+                "issuer": item.issuer,
+                "subject": item.subject,
+                "enabled": item.enabled,
+            }
+            for item in db.scalars(
+                select(OAuthIdentity).where(OAuthIdentity.user_id == member.user_id)
+            )
+        ],
+    }
 
 
 @router.post("/api/members/identity-link")

@@ -35,6 +35,13 @@ class Settings(BaseSettings):
     auth0_web_client_id: str = ""
     auth0_web_client_secret: str = ""
     auth0_callback_url: str = "http://localhost:8000/api/auth/oauth/callback"
+    github_app_id: str = ""
+    github_client_id: str = ""
+    github_client_secret: SecretStr = SecretStr("")
+    github_private_key: SecretStr = SecretStr("")
+    github_webhook_secret: SecretStr = SecretStr("")
+    github_token_key: SecretStr = SecretStr("")
+    github_enabled: bool = False
     workspace_name: str = Field(
         default="AetherQore Workspace", min_length=1, max_length=120
     )
@@ -62,6 +69,34 @@ class Settings(BaseSettings):
             )
         if self.jwt_secret == self.agent_api_key:
             raise ValueError("Signing and agent credentials must be different")
+        if self.github_enabled:
+            from cryptography.fernet import Fernet
+            from cryptography.hazmat.primitives.serialization import (
+                load_pem_private_key,
+            )
+            from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
+
+            try:
+                Fernet(self.github_token_key.get_secret_value().encode())
+                key = load_pem_private_key(
+                    self.github_private_key.get_secret_value()
+                    .replace("\\n", "\n")
+                    .encode(),
+                    password=None,
+                )
+                if not isinstance(key, RSAPrivateKey) or key.key_size < 2048:
+                    raise ValueError()
+                if (
+                    not self.github_app_id.isdigit()
+                    or not self.github_client_id
+                    or not self.github_client_secret.get_secret_value()
+                    or len(self.github_webhook_secret.get_secret_value()) < 32
+                ):
+                    raise ValueError()
+            except Exception:
+                raise ValueError(
+                    "GitHub App configuration is incomplete or invalid"
+                ) from None
         if self.environment == "production":
             for address in (self.public_app_url,):
                 parsed = urlsplit(address)
