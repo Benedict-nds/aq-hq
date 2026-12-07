@@ -18,6 +18,22 @@ from uuid import uuid4
 import httpx
 
 
+def wait_for_ready(client, attempts=60, interval=0.5):
+    """Both listeners must serve traffic; MCP readiness alone cannot prove REST startup."""
+    for attempt in range(attempts):
+        try:
+            if (
+                client.get("/readyz").status_code == 200
+                and client.get("/api/ready").status_code == 200
+            ):
+                return
+        except httpx.HTTPError:
+            pass
+        if attempt + 1 < attempts:
+            sleep(interval)
+    raise RuntimeError("MCP and REST readiness timed out")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", default="aq-workspace:local-review")
@@ -154,19 +170,8 @@ def main():
                 trust_env=False,
                 timeout=10,
             ) as client:
-
-                def ready():
-                    for _ in range(60):
-                        try:
-                            if client.get("/readyz").status_code == 200:
-                                return
-                        except httpx.HTTPError:
-                            pass
-                        sleep(0.5)
-                    raise RuntimeError("Application startup timed out")
-
                 stage = "production_ready"
-                ready()
+                wait_for_ready(client)
                 assert client.get("/api/ready").status_code == 200
                 stage = "static_routing_and_headers"
                 page = client.get("/projects/deep-link")
@@ -302,13 +307,17 @@ def main():
                 # Docker can allocate a different ephemeral host port on restart.
                 port = docker("port", application, "10000/tcp").rsplit(":", 1)[1]
                 client.base_url = "http://127.0.0.1:" + port
-                ready()
-                assert (
-                    client.get(
-                        "/api/records/projects/" + project["id"], headers=owner
-                    ).json()
-                    == saved
+                wait_for_ready(client)
+                persisted = client.get(
+                    "/api/records/projects/" + project["id"], headers=owner
                 )
+                assert persisted.status_code == 200, (
+                    f"Persistence read failed (HTTP {persisted.status_code})"
+                )
+                assert "application/json" in persisted.headers.get(
+                    "content-type", ""
+                ), "Persistence read returned a non-JSON response"
+                assert persisted.json() == saved
                 stage = "logout_replay_rejected"
                 assert client.post("/api/auth/logout", headers=owner).status_code == 200
                 assert client.get("/api/auth/me", headers=owner).status_code == 401
