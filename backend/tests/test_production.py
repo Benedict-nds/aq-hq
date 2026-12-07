@@ -146,7 +146,9 @@ def test_health_headers_limits_and_private_errors(client, monkeypatch):
     assert r.status_code == 500 and secret not in r.text
 
 
-def test_shared_throttling_ignores_spoofed_forwarding(client):
+def test_shared_throttling_ignores_spoofed_forwarding(client, monkeypatch):
+    # These requests must share one fixed window, even when CI crosses a minute.
+    monkeypatch.setattr("app.security.time", lambda: 179.99)
     for _ in range(10):
         assert (
             client.post(
@@ -161,6 +163,32 @@ def test_shared_throttling_ignores_spoofed_forwarding(client):
     with SessionLocal() as db:
         buckets = db.scalars(select(LoginBucket)).all()
         assert len(buckets) == 2 and all("missing" not in b.key for b in buckets)
+
+
+def test_shared_throttling_resets_at_minute_boundary(client, monkeypatch):
+    from fastapi import HTTPException
+    from app.security import throttle_login
+
+    clock = [179.99]
+    monkeypatch.setattr("app.security.time", lambda: clock[0])
+    with SessionLocal() as db:
+        for _ in range(10):
+            throttle_login(db, "synthetic-client", "missing")
+        with pytest.raises(HTTPException) as denied:
+            throttle_login(db, "synthetic-client", "missing")
+        assert denied.value.status_code == 429
+        assert denied.value.headers["Retry-After"] == "60"
+
+        clock[0] = 180.0
+        # A new minute permits exactly ten attempts again, then blocks the next.
+        for _ in range(10):
+            throttle_login(db, "synthetic-client", "missing")
+        with pytest.raises(HTTPException) as denied:
+            throttle_login(db, "synthetic-client", "missing")
+        assert denied.value.status_code == 429
+        buckets = db.scalars(select(LoginBucket)).all()
+        assert len(buckets) == 2
+        assert all(bucket.window == 3 and bucket.attempts == 11 for bucket in buckets)
 
 
 @pytest.mark.skipif(

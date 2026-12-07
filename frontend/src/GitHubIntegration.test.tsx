@@ -79,7 +79,12 @@ test("identity is reviewed explicitly before linking", async () => {
     }),
   );
   render(<GitHubSettings />);
-  await screen.findByText("GitHub: verified (ID 123)");
+  await screen.findByText("verified", { exact: true });
+  expect(screen.getByText("123", { exact: true })).toBeVisible();
+  expect(screen.getByText("aq-user", { exact: true })).toBeVisible();
+  expect(
+    screen.getByRole("region", { name: "Confirm verified GitHub identity" }),
+  ).toBeVisible();
   expect(calls.some((c) => c.init?.method === "POST")).toBe(false);
   await userEvent.click(
     screen.getByRole("button", { name: "Confirm this identity link" }),
@@ -211,4 +216,51 @@ test("notifications open the AQ project", async () => {
   fireEvent.click(screen.getByText(/^GitHub notifications/));
   await userEvent.click(screen.getByRole("button", { name: "Open project" }));
   expect(open).toHaveBeenCalledWith("projects", "p");
+});
+
+test("repository linking requires explicit selection and final confirmation", async () => {
+  const writes: { url: string; body: unknown }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        writes.push({ url, body: JSON.parse(String(init.body)) });
+        return Response.json(repo);
+      }
+      if (url === "/api/github/installations")
+        return Response.json([
+          { id: "5", account: "synthetic", repository_selection: "selected" },
+        ]);
+      if (url === "/api/github/installations/5/repositories")
+        return Response.json([{ id: "9", full_name: "synthetic/private" }]);
+      return Response.json([]);
+    }),
+  );
+  render(<GitHubProject projectId="p" tasks={[task]} owner canWrite />);
+  await screen.findByText("No repositories to show");
+  const user = userEvent.setup();
+  await user.click(screen.getByText("Link a selected repository"));
+  const confirm = screen.getByRole("button", {
+    name: "Link repository to this project",
+  });
+  expect(confirm).toBeDisabled();
+  await user.click(
+    screen.getByRole("button", { name: "Load my App installations" }),
+  );
+  await user.selectOptions(screen.getByLabelText("Installation"), "5");
+  await user.click(
+    screen.getByRole("button", { name: "Load selected repositories" }),
+  );
+  await user.selectOptions(screen.getByLabelText("Repository"), "9");
+  expect(writes).toHaveLength(0);
+  expect(screen.getByText(/Linking starts synchronization/)).toBeVisible();
+  await user.click(confirm);
+  await waitFor(() =>
+    expect(writes).toEqual([
+      {
+        url: "/api/github/projects/p/repositories",
+        body: { installation_id: "5", repository_id: "9" },
+      },
+    ]),
+  );
 });

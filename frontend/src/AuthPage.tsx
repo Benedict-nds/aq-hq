@@ -211,6 +211,12 @@ export default function AuthPage({
             </>
           )}
           {checking && <p role="status">Checking your link…</p>}
+          {mode === "password" && !checking && !valid && !error && !saved && (
+            <p className="error" role="alert">
+              This password link has expired or is invalid. Request a new link
+              to continue.
+            </p>
+          )}
           {error && (
             <p className="error" role="alert">
               {error}

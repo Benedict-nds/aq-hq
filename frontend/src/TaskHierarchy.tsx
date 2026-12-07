@@ -97,7 +97,7 @@ export default function TaskHierarchy({
                   <button className="text-btn" onClick={() => onOpen(child)}>
                     {child.data.title}
                   </button>
-                  <span>
+                  <span className={`badge ${child.data.status}`}>
                     {
                       (
                         {
@@ -176,7 +176,7 @@ export default function TaskHierarchy({
                 retained.
               </p>
               <button
-                className="secondary"
+                className="secondary danger"
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
@@ -203,7 +203,7 @@ export default function TaskHierarchy({
             </>
           ) : (
             <button
-              className="secondary"
+              className="secondary danger"
               disabled={busy}
               onClick={() => setConfirmDelete(true)}
             >
