@@ -7,6 +7,7 @@ import {
   screen,
   fireEvent,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
@@ -263,4 +264,59 @@ test("repository linking requires explicit selection and final confirmation", as
       },
     ]),
   );
+});
+
+test("removing a link requires confirmation and preserves other links", async () => {
+  const user = userEvent.setup();
+  const writes: any[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      writes.push({ url, body: JSON.parse(String(init.body)) });
+      return Response.json({ removed: true });
+    }
+    return Response.json(url.endsWith("/tasks/t") ? [
+      { id: "one", full_name: "synthetic/private", kind: "issue", number: 76 },
+      { id: "two", full_name: "synthetic/private", kind: "pr", number: 77 },
+    ] : [repo]);
+  }));
+  render(<GitHubTask task={task} canWrite />);
+  await user.click(await screen.findByRole("button", { name: "Remove issue #76 link" }));
+  expect(writes).toHaveLength(0);
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByRole("link", { name: "synthetic/private · Issue #76" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Remove issue #76 link" }));
+  const dialog = screen.getByRole("group", { name: "Remove GitHub link?" });
+  await user.click(within(dialog).getByRole("button", { name: "Remove link" }));
+  await waitFor(() => expect(screen.queryByRole("link", { name: "synthetic/private · Issue #76" })).not.toBeInTheDocument());
+  expect(screen.getByRole("link", { name: "synthetic/private · PR #77" })).toBeInTheDocument();
+  expect(writes).toEqual([{ url: "/api/github/tasks/t/links/one/remove", body: { expected_task_version: 3 } }]);
+});
+
+test("read-only task links have no removal controls", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url.endsWith("/tasks/t") ? [
+    { id: "one", full_name: "synthetic/private", kind: "issue", number: 76 },
+  ] : [repo])));
+  render(<GitHubTask task={task} canWrite={false} />);
+  await screen.findByRole("link", { name: "synthetic/private · Issue #76" });
+  expect(screen.queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument();
+});
+
+test("failed removal keeps the link and prevents duplicate submissions", async () => {
+  const user = userEvent.setup();
+  let finish!: (response: Response) => void;
+  let writes = 0;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") { writes++; return new Promise<Response>(resolve => { finish = resolve; }); }
+    return Response.json(url.endsWith("/tasks/t") ? [{ id: "one", full_name: "synthetic/private", kind: "issue", number: 76 }] : [repo]);
+  }));
+  render(<GitHubTask task={task} canWrite />);
+  await user.click(await screen.findByRole("button", { name: "Remove issue #76 link" }));
+  const group = screen.getByRole("group", { name: "Remove GitHub link?" });
+  const confirm = within(group).getByRole("button", { name: "Remove link" });
+  fireEvent.click(confirm); fireEvent.click(confirm);
+  expect(writes).toBe(1);
+  expect(within(group).getByRole("button", { name: "Removing…" })).toBeDisabled();
+  finish(Response.json({ detail: "Task changed; refresh before removing this link" }, { status: 409 }));
+  await waitFor(() => expect(within(group).getByRole("alert")).toHaveTextContent("Task changed"));
+  expect(screen.getByRole("link", { name: "synthetic/private · Issue #76" })).toBeInTheDocument();
 });

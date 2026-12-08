@@ -472,6 +472,17 @@ def task_link(
     return result
 
 
+class TaskUnlinkInput(Strict):
+    expected_task_version: int = Field(ge=1)
+
+
+@router.post("/api/github/tasks/{task_id}/links/{link_id}/remove")
+def remove_task_link(task_id: str, link_id: str, payload: TaskUnlinkInput, identity=Depends(human), db=Depends(get_db)):
+    result = svc.unlink_task(db, task_id, link_id, payload.expected_task_version, identity)
+    db.commit()
+    return result
+
+
 @router.post("/api/github/issues", status_code=202)
 def create_issue(payload: svc.IssueInput, identity=Depends(human), db=Depends(get_db)):
     result = svc.enqueue(db, payload.model_dump(mode="json"), identity)

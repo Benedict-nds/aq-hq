@@ -595,3 +595,24 @@ def link_task(db, data, identity):
             },
         )
     return {"id": row.id, "kind": "github_link"}
+
+
+def unlink_task(db, task_id, link_id, expected_task_version, identity):
+    """Remove only AQ's association. Never call a GitHub write endpoint."""
+    lock_workspace(db)
+    if access.is_agent(identity):
+        raise HTTPException(403, "Agents cannot remove task links directly")
+    task = access.read(db, "tasks", task_id, identity)
+    link = db.get(GitHubTaskLink, link_id)
+    if not link or link.task_id != task.id:
+        raise HTTPException(404, "Task link not found")
+    repo, _ = repository(db, link.repository_link_id, identity, True)
+    if repo.project_id != task.data["project_id"]:
+        raise HTTPException(422, "Task and repository must belong to the same project")
+    if task.version != expected_task_version:
+        raise HTTPException(409, "Task changed; refresh before removing this link")
+    detail = {"link_id": link.id, "repository_link_id": repo.id, "kind": link.kind, "number": link.number}
+    db.delete(link)
+    services.audit(db, identity, "github.task_unlinked", task.id, detail, principal=identity)
+    db.flush()
+    return {"id": link_id, "removed": True}

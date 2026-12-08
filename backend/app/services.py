@@ -32,6 +32,9 @@ def audit(db, actor, action, record_id, detail, principal=None):
     db.add(Audit(actor=str(actor), action=action, record_id=record_id, detail=detail))
 
 
+REFERENCE_LABELS = {"projects": "Project", "tasks": "Task", "team": "Team member", "scopes": "Scope", "costing": "Cost sheet", "milestones": "Milestone"}
+
+
 def public(record):
     data = dict(record.data)
     if record.kind == "costing":
@@ -57,6 +60,8 @@ def public(record):
         data.setdefault("parent_task_id", None)
     return {
         "id": record.id,
+        "reference_number": record.reference_number,
+        "reference": f"{REFERENCE_LABELS[record.kind]} #{record.reference_number}",
         "kind": record.kind,
         "version": record.version,
         "created_at": record.created_at.isoformat(),
@@ -374,6 +379,9 @@ def proposal_public(p, db=None):
             if db is not None and op["kind"] == "comments" and op.get("record_id")
         },
         "id": p.id,
+        "version": p.version,
+        "reference_number": p.reference_number,
+        "reference": f"Proposal #{p.reference_number}",
         "explanation": p.explanation,
         "operations": p.operations,
         "status": p.status,
@@ -425,6 +433,32 @@ def decide(db, proposal_id, decision, actor):
     db.flush()
     audit(db, actor, f"proposal.{decision}", proposal.id, {})
     return proposal_public(proposal, db)
+
+
+def withdraw(db, proposal_id, expected_version, identity):
+    """Cancel only the exact initiating agent's proposal, without applying operations.
+
+    Withdrawal deliberately does not require a live GitHub authorization or the
+    proposal's former project grants: it returns no private operation content.
+    """
+    lock_workspace(db)
+    if not access.is_agent(identity):
+        fail("Only the initiating agent can withdraw its proposal", 403)
+    member = access.membership(db, identity)
+    proposal = db.scalar(select(Proposal).where(Proposal.id == proposal_id).with_for_update())
+    agent_identity = getattr(identity, "identity_id", None) or "legacy-local-agent"
+    if not proposal or proposal.initiating_user_id != member.user_id or proposal.agent_identity != agent_identity:
+        fail("Proposal not found", 404)
+    if proposal.status == "withdrawn":
+        return {"id": proposal.id, "status": proposal.status, "version": proposal.version, "reference": f"Proposal #{proposal.reference_number}"}
+    if proposal.status != "pending":
+        fail("Only pending proposals can be withdrawn", 409)
+    if proposal.version != expected_version:
+        fail("Proposal changed; read its current version before withdrawing", 409)
+    proposal.status = "withdrawn"
+    db.flush()
+    audit(db, identity, "proposal.withdrawn", proposal.id, {}, principal=identity)
+    return {"id": proposal.id, "status": proposal.status, "version": proposal.version, "reference": f"Proposal #{proposal.reference_number}"}
 
 
 def workload(db, week_start: date):

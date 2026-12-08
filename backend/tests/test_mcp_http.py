@@ -111,6 +111,7 @@ def test_streamable_http_proposal_requires_owner_and_can_be_read_back(
         "get_github_task_links",
         "get_github_pull",
         "get_github_command",
+        "withdraw_proposal",
     }
     assert (
         next(t for t in tools if t["name"] == "propose_changes")["annotations"][
@@ -527,3 +528,16 @@ def test_oauth_rejection_diagnostics_are_sanitized(client, oauth_keys, monkeypat
             sum(json.loads(m).get("event") == "oauth_rejection" for m in messages)
             == before
         )
+
+
+def test_streamable_http_withdrawal_is_scoped_and_does_not_apply(mcp, client, owner):
+    [p] = tool(mcp, "propose_changes", {"proposal": {
+        "request_key": "mcp-withdraw", "explanation": "Cancel this unused draft", "operations": [
+            {"kind": "projects", "action": "create", "data": {"name": "Must never be created"}}
+        ],
+    }})
+    [receipt] = tool(mcp, "withdraw_proposal", {"proposal_id": p["id"], "expected_version": p["version"]})
+    assert receipt["status"] == "withdrawn"
+    assert receipt["version"] == p["version"] + 1
+    assert tool(mcp, "list_records", {"kind": "projects"}) == []
+    assert client.post(f'/api/proposals/{p["id"]}/approved', headers=owner).status_code == 409

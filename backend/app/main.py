@@ -336,6 +336,18 @@ def propose(payload: ProposalInput, identity=Depends(actor), db=Depends(get_db))
     return result
 
 
+class WithdrawalInput(BaseModel):
+    model_config = {"extra": "forbid"}
+    expected_version: int = Field(ge=1)
+
+
+@app.post("/api/proposals/{proposal_id}/withdraw")
+def withdraw_proposal(proposal_id: str, payload: WithdrawalInput, identity=Depends(actor), db=Depends(get_db)):
+    result = services.withdraw(db, proposal_id, payload.expected_version, identity)
+    db.commit()
+    return result
+
+
 @app.post("/api/proposals/{proposal_id}/{decision}")
 def decide(
     proposal_id: str,

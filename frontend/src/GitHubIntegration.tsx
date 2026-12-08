@@ -713,6 +713,7 @@ export function GitHubTask({
     [number, setNumber] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const [removing, setRemoving] = useState<(typeof links)[number] | null>(null);
   const working = useRef(false);
   async function load() {
     setLinks(await api<typeof links>(`/github/tasks/${task.id}`));
@@ -726,7 +727,7 @@ export function GitHubTask({
   return (
     <section className="github-section">
       <h3>GitHub links</h3>
-      {error && (
+      {error && !removing && (
         <p role="alert" className="error">
           {error}
         </p>
@@ -736,7 +737,7 @@ export function GitHubTask({
       )}
       <ul>
         {links.map((l) => (
-          <li key={l.id}>
+          <li className="github-task-link" key={l.id}>
             <a
               href={`https://github.com/${l.full_name}/${l.kind === "pr" ? "pull" : "issues"}/${l.number}`}
               target="_blank"
@@ -744,9 +745,35 @@ export function GitHubTask({
             >
               {l.full_name} · {l.kind === "pr" ? "PR" : "Issue"} #{l.number}
             </a>
+            {canWrite && <button type="button" className="secondary" disabled={busy}
+              aria-label={`Remove ${l.kind === "pr" ? "PR" : "issue"} #${l.number} link`}
+              onClick={() => setRemoving(l)}>Remove link</button>}
           </li>
         ))}
       </ul>
+      {removing && (
+        <div className="github-item" role="group" aria-label="Remove GitHub link?">
+          <div className="detail-body">
+            <h4>Remove GitHub link?</h4>
+            <p>Remove {removing.full_name} · {removing.kind === "pr" ? "PR" : "Issue"} #{removing.number} from this task?</p>
+            <p className="muted">This removes only the AQ association. The task, repository and GitHub issue or pull request remain unchanged.</p>
+            {error && <p className="error" role="alert">{error}</p>}
+          </div>
+          <div className="github-actions">
+            <button type="button" className="secondary" disabled={busy} onClick={() => setRemoving(null)}>Cancel</button>
+            <button type="button" className="primary" disabled={busy} onClick={async () => {
+              if (working.current) return;
+              working.current = true; setBusy(true); setError("");
+              try {
+                await api(`/github/tasks/${task.id}/links/${removing.id}/remove`, post({ expected_task_version: task.version }));
+                setLinks(previous => previous.filter(link => link.id !== removing.id));
+                setRemoving(null);
+              } catch (e: any) { setError(e.message); }
+              finally { working.current = false; setBusy(false); }
+            }}>{busy ? "Removing…" : "Remove link"}</button>
+          </div>
+        </div>
+      )}
       {canWrite && repos.length > 0 && (
         <form
           className="github-form"

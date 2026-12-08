@@ -3,6 +3,8 @@ export type Kind =
 export type Data = Record<string, any>;
 export type Row = {
   id: string;
+  reference_number?: number;
+  reference?: string;
   kind: Kind;
   version: number;
   data: Data;
@@ -12,6 +14,8 @@ export type Row = {
 export type Proposal = {
   comment_context?: Record<string, any>;
   id: string;
+  reference_number?: number;
+  reference?: string;
   explanation: string;
   operations: any[];
   status: string;

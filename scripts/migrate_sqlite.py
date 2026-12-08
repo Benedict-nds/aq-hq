@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 from sqlalchemy import create_engine, select, func, text
 from app.models import (
+    ReferenceNumber,
     User,
     Record,
     Proposal,
@@ -35,6 +36,7 @@ from app.models import (
 TABLES = [
     model.__table__
     for model in (
+        ReferenceNumber,
         Workspace,
         User,
         Record,
@@ -78,9 +80,9 @@ def transfer(source, target):
     with source.connect() as src, target.begin() as dst:
         src.execute(text("PRAGMA query_only=ON"))
         dst.execute(text("SELECT pg_advisory_xact_lock(1095848273)"))
-        if dst.scalar(text("SELECT version_num FROM alembic_version")) != "0009":
+        if dst.scalar(text("SELECT version_num FROM alembic_version")) != "0010":
             raise ValueError("Run target migrations first")
-        if src.scalar(text("SELECT version_num FROM alembic_version")) != "0009":
+        if src.scalar(text("SELECT version_num FROM alembic_version")) != "0010":
             raise ValueError("Upgrade the source snapshot first")
         for model in (GitHubIdentity, GitHubFlow, GitHubRepository, GitHubCommand, GitHubDelivery, GitHubTaskLink, GitHubNotice):
             table = model.__table__
@@ -125,6 +127,7 @@ def transfer(source, target):
             if digest(rows) != digest(copied):
                 raise ValueError("Copy verification failed; rolling back all changes")
             counts[table.name] = len(rows)
+        dst.execute(text("SELECT setval(pg_get_serial_sequence('reference_numbers', 'id'), COALESCE((SELECT MAX(id) FROM reference_numbers), 1), EXISTS(SELECT 1 FROM reference_numbers))"))
     return counts
 
 

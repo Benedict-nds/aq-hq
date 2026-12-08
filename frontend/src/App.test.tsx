@@ -471,3 +471,18 @@ test("overdue summary excludes completed and undated work", async () => {
   expect(screen.getByText("Finished delivery")).toBeInTheDocument();
   expect(screen.getByText("Undated delivery")).toBeInTheDocument();
 });
+
+test("withdrawn proposals retain a short reference and cannot be approved or rejected", async () => {
+  proposals = [{ id: "withdrawn-draft", reference: "Proposal #123", version: 2,
+    explanation: "Cancelled duplicate delivery draft", status: "withdrawn",
+    created_at: "2026-12-08T12:00:00Z", operations: [], result: null }];
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole("heading", { name: "AQ pilot" });
+  await user.click(screen.getByRole("button", { name: /Agent approvals/ }));
+  await user.click(screen.getByRole("button", { name: /Cancelled duplicate delivery draft/ }));
+  const dialog = screen.getByRole("dialog", { name: "Review proposal #123" });
+  expect(within(dialog).getByText("Withdrawn")).toBeInTheDocument();
+  expect(within(dialog).queryByRole("button", { name: /Approve|Reject/ })).not.toBeInTheDocument();
+  expect(writes).toHaveLength(0);
+});

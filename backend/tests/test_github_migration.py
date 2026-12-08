@@ -39,15 +39,16 @@ def test_additive_upgrade_preserves_existing_data(tmp_path):
             for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")
             if r[0] != "alembic_version"
         ]
-        before = {t: db.execute("SELECT * FROM " + t).fetchall() for t in tables}
+        columns = {t: ",".join(r[1] for r in db.execute("PRAGMA table_info(" + t + ")")) for t in tables}
+        before = {t: db.execute("SELECT " + columns[t] + " FROM " + t).fetchall() for t in tables}
     run("upgrade", "head")
     run("check")
     with sqlite3.connect(dbfile) as db:
         assert {
-            t: db.execute("SELECT * FROM " + t).fetchall() for t in tables
+            t: db.execute("SELECT " + columns[t] + " FROM " + t).fetchall() for t in tables
         } == before
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
         assert (
             db.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-            == "0009"
+            == "0010"
         )

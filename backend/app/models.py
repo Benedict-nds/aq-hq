@@ -12,6 +12,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    event,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -37,8 +38,15 @@ class User(Base):
     email_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 
+class ReferenceNumber(Base):
+    __tablename__ = "reference_numbers"
+    __table_args__ = {"sqlite_autoincrement": True}
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+
+
 class Record(Base):
     __tablename__ = "records"
+    reference_number: Mapped[int] = mapped_column(Integer, unique=True, nullable=False)
     __table_args__ = (CheckConstraint("version > 0", name="ck_records_version"),)
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     deleted_at: Mapped[datetime | None] = mapped_column(
@@ -54,10 +62,11 @@ class Record(Base):
 
 class Proposal(Base):
     __tablename__ = "proposals"
+    reference_number: Mapped[int] = mapped_column(Integer, unique=True, nullable=False)
     __table_args__ = (
         CheckConstraint("version > 0", name="ck_proposals_version"),
         CheckConstraint(
-            "status IN ('pending', 'approved', 'rejected')", name="ck_proposals_status"
+            "status IN ('pending', 'approved', 'rejected', 'withdrawn')", name="ck_proposals_status"
         ),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
@@ -430,3 +439,13 @@ class GitHubNotice(Base):
     read_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+
+@event.listens_for(Record, "before_insert")
+@event.listens_for(Proposal, "before_insert")
+def allocate_reference(mapper, connection, target):
+    # Database-generated numbers are safe across concurrent processes. Never accept
+    # a user-provided display number; UUIDs remain the canonical identities.
+    target.reference_number = connection.execute(
+        ReferenceNumber.__table__.insert().values()
+    ).inserted_primary_key[0]

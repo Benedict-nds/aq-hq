@@ -1,3 +1,4 @@
+import { readableReferences } from "./references";
 import {
   GitHubProject,
   GitHubTask,
@@ -809,6 +810,7 @@ export default function App() {
     if (mobile) closeMenu();
   }
   const [summaryFilter, setSummaryFilter] = useState("");
+  const displayExplanation = (text: string) => readableReferences(text, [...Object.values(store).flat(), ...proposals]);
   const pending = proposals.filter((p) => p.status === "pending").length;
   const related = (rows: Row[]) =>
     rows.filter(
@@ -984,6 +986,7 @@ export default function App() {
                     >
                       {t.data.title}
                     </button>
+                    {t.reference && <small>{t.reference}</small>}
                     <small>{projectName(t.data.project_id)}</small>
                   </td>
                   <td>
@@ -1652,7 +1655,8 @@ export default function App() {
                           <ShieldCheck size={22} />
                         </span>
                         <div>
-                          <h3>{p.explanation}</h3>
+                          {p.reference && <small>{p.reference}</small>}
+                          <h3>{displayExplanation(p.explanation)}</h3>
                           <p>
                             {p.operations.length} proposed changes ·{" "}
                             {new Date(p.created_at).toLocaleString()}
@@ -1763,7 +1767,7 @@ export default function App() {
           <div className="detail-body">
             <div className="detail-meta">
               <span>
-                {singular[detail.kind]} · version {detail.version}
+                {detail.reference || singular[detail.kind]} · version {detail.version}
               </span>
               {canEdit(detail) && (
                 <button
@@ -1926,10 +1930,10 @@ export default function App() {
         </Modal>
       )}
       {proposal && (
-        <Modal title="Review agent proposal" onClose={() => setProposal(null)}>
+        <Modal title={proposal.reference ? `Review ${proposal.reference.toLowerCase()}` : "Review agent proposal"} onClose={() => setProposal(null)}>
           <div className="detail-body">
             <Badge value={proposal.status} />
-            <h3>{proposal.explanation}</h3>
+            <h3>{displayExplanation(proposal.explanation)}</h3>
             <p className="muted">
               All operations apply together. Stale versions or invalid records
               prevent the whole proposal from being applied.
