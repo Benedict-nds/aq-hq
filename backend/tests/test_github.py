@@ -712,3 +712,47 @@ def test_provider_transport_errors_are_sanitized(monkeypatch):
     with pytest.raises(gh.ProviderError) as raised:
         gh.call("GET", "/user", "test-secret")
     assert raised.value.category == "transport_unavailable"
+
+
+def test_remove_task_link_only_changes_association(client, owner, agent, github):
+    g = github
+    payload = {k: g["payload"][k] for k in ("repository_link_id", "expected_task_version")}
+    payload.update(kind="issue", number=12)
+    base = f'/api/github/tasks/{g["task"]["id"]}/links'
+    created = client.post(base, headers=owner, json=payload)
+    assert created.status_code == 201, created.text
+    lid = created.json()["id"]
+    url = base + f'/{lid}/remove'
+    assert client.post(url, json={"expected_task_version": 1}).status_code == 401
+    assert client.post(url, headers=agent, json={"expected_task_version": 1}).status_code == 403
+    assert client.post(url, headers=owner, json={"expected_task_version": 99}).status_code == 409
+    before = client.get(f'/api/records/tasks/{g["task"]["id"]}', headers=owner).json()
+    result = client.post(url, headers=owner, json={"expected_task_version": 1})
+    assert result.status_code == 200, result.text
+    assert client.get(f'/api/github/tasks/{g["task"]["id"]}', headers=owner).json() == []
+    assert client.get(f'/api/records/tasks/{g["task"]["id"]}', headers=owner).json() == before
+    assert all(method == "GET" for method, _, _ in g["calls"])
+    with SessionLocal() as db:
+        from app.models import Audit
+        assert db.get(GitHubRepository, g["repo"]).active
+        entry = db.scalar(select(Audit).where(Audit.action == "github.task_unlinked"))
+        assert entry.detail["link_id"] == lid
+        assert entry.detail["number"] == 12
+
+
+def test_remove_link_checks_roles_project_and_parent(client, owner, github):
+    g = github
+    base = f'/api/github/tasks/{g["task"]["id"]}/links'
+    lid = client.post(base, headers=owner, json={"repository_link_id": g["repo"], "expected_task_version": 1, "kind": "issue", "number": 12}).json()["id"]
+    url = base + f'/{lid}/remove'
+    viewer = join(client, owner, "reader@example.test", [g["project"]["id"]], "viewer")
+    linked(viewer["uid"])
+    assert client.post(url, headers=viewer["headers"], json={"expected_task_version": 1}).status_code == 403
+    outsider = join(client, owner, "outsider@example.test", [])
+    linked(outsider["uid"], "444")
+    assert client.post(url, headers=outsider["headers"], json={"expected_task_version": 1}).status_code == 404
+    another = create(client, owner, "tasks", {"title": "Other", "project_id": g["project"]["id"]})
+    assert client.post(f'/api/github/tasks/{another["id"]}/links/{lid}/remove', headers=owner, json={"expected_task_version": 1}).status_code == 404
+    member = join(client, owner, "writer@example.test", [g["project"]["id"]])
+    linked(member["uid"], "555")
+    assert client.post(url, headers=member["headers"], json={"expected_task_version": 1}).status_code == 200

@@ -2128,3 +2128,6 @@ button.stat { text-align: left; cursor: pointer; }
 button.stat:hover { border-color: var(--primary); }
 .summary-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 18px; }
 .summary-filter > span { font-weight: 650; }
+
+.github-task-link { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-block: 8px; }
+.github-task-link a { overflow-wrap: anywhere; min-width: 0; }

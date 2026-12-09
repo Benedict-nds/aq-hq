@@ -52,7 +52,8 @@ def test_populated_sqlite_upgrade_and_downgrade_preserve_domain_data(tmp_path):
             "INSERT INTO proposals VALUES ('proposal','legacy-key','Preserve pending proposal',?,'pending',NULL,1,?)",
             (json.dumps(op), stamp),
         )
-        record = db.execute("SELECT * FROM records").fetchall()
+        record_columns = ",".join(r[1] for r in db.execute("PRAGMA table_info(records)"))
+        record = db.execute("SELECT " + record_columns + " FROM records").fetchall()
         comments = db.execute(
             "SELECT id,parent_id,content,version FROM comments ORDER BY id"
         ).fetchall()
@@ -83,7 +84,7 @@ def test_populated_sqlite_upgrade_and_downgrade_preserve_domain_data(tmp_path):
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
     alembic("downgrade", "0004")
     with sqlite3.connect(path) as db:
-        assert db.execute("SELECT * FROM records").fetchall() == record
+        assert db.execute("SELECT " + record_columns + " FROM records").fetchall() == record
         assert (
             db.execute(
                 "SELECT id,parent_id,content,version FROM comments ORDER BY id"
@@ -136,7 +137,7 @@ def test_postgres_copy_preserves_membership_identity_comments_and_seed(tmp_path)
                         "CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)"
                     )
                 )
-                connection.execute(text("INSERT INTO alembic_version VALUES ('0009')"))
+                connection.execute(text("INSERT INTO alembic_version VALUES ('0010')"))
         with Session(source) as db:
             db.add(Workspace(id="workspace", name="Preserved workspace"))
             user = User(
